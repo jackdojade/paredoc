@@ -11,66 +11,67 @@ description: >-
 
 # ASD-STE100 Issue 9 — Simplified Technical English Translator
 
-Translate and verify technical English against **ASD-STE100 Issue 9 (January 2025)** with minimal token usage.
+Translate and verify English against **ASD-STE100 Issue 9 (January 2025)** with minimal token usage.
 
-> **Token-Efficiency Rule**: NEVER read `source/ASD-STE100_ISSUE9.md` (624 KB) or `data/ste100_dict.json` (693 KB) wholesale into context. Always run `scripts/ste_tool.py` locally so only the exact dictionary entries and rule violations for the current text enter context.
+> **Token-Efficiency Rule**: NEVER read `source/ASD-STE100_ISSUE9.md` (624 KB) or `data/ste100_dict.json` (689 KB) into context. Always run `<skill-dir>/scripts/ste_tool.py` (works from any cwd; `install.sh` symlinks resolve cleanly).
 
-## Token-Efficient Translation Workflow
+## Workflow
 
-Determine the text mode first:
-- **`procedural`** (default): instructions, work steps, maintenance procedures, installation guides (max **20 words/sentence**).
-- **`descriptive`**: system descriptions, theory of operation, notes, overviews (max **25 words/sentence**).
+Choose text mode first:
+- **`procedural`** (default): instructions, steps, procedures (max **20 w/sentence**).
+- **`descriptive`**: descriptions, theory, notes, overviews (max **25 w/sentence**).
 
-### Step 1 — Local Pre-Analysis (Zero LLM Tokens for Dictionary Lookup)
+### Step 1 — Pre-Analyze Locally
 
-Run the analyzer from this skill's directory (pass `--tn` or `--glossary` if the user gave project-specific Technical Nouns/Verbs):
-
-```bash
-python3 scripts/ste_tool.py analyze --mode procedural --text "<input text>"
-# Or from a file:
-python3 scripts/ste_tool.py analyze --mode descriptive --file path/to/doc.md --glossary project_tn.txt
-```
-
-For long documents (> 400 words), split into consistent chunks first:
+Set `STE="<skill-dir>/scripts/ste_tool.py"` (absolute path to this skill's directory).
 
 ```bash
-python3 scripts/ste_tool.py chunk --mode procedural --file path/to/manual.md --max-words 350
+python3 "$STE" analyze --mode procedural --text "<input>"
+python3 "$STE" analyze --mode descriptive --file doc.md --glossary project_tn.txt
+# Long docs (>400w): shared header + per-chunk line-ranged deltas (~1.0x input, ~0.75x --compact)
+python3 "$STE" chunk --mode procedural --file manual.md --max-words 350
 ```
 
-### Step 2 — Rewrite to STE Using Only the Delta Report + Core Rules
+Flags (`analyze`, `verify`, and `chunk`):
+- `--tn "A,B"` / `--glossary file`: approved Technical Nouns/Verbs.
+- `--ui`: GUI/modal line-delimited strings (prevents fake 6.3/6.6 merges; keeps real sentence errors).
+- `--compact`: hard violations only — lowest tokens for batch/repeated runs.
+- `--verbose`: full explanatory headers and empty JSON fields.
+- `--json` / `--examples`: compact JSON / official STE examples (supported on `chunk` too).
 
-Rewrite the text applying:
-1. Every substitution in `UNAPPROVED WORDS` / `UNAPPROVED PHRASES` from Step 1.
-2. Correct part of speech and approved meaning for every item in `POS / MEANING TRAPS` (e.g., `CHECK` is noun-only, `DAMAGE` is noun-only, `TEST` is noun-only).
-3. Keep `OUT-OF-DICTIONARY WORDS` **only** if they qualify as an approved **Technical Noun** (Rule 1.5, 22 categories) or **Technical Verb** (Rule 1.12, 4 categories); otherwise replace with STE words.
-4. Apply the core writing rules below (for edge cases, consult [references/rules-summary.md](./references/rules-summary.md) or run `python3 scripts/ste_tool.py lookup <word> --examples`).
+### Step 2 — Rewrite Using Delta Report + Core Rules
 
-### Step 3 — Local Post-Verification (Tight 1-Pass Fix Loop)
+Apply:
+1. Every substitution in `UNAPPROVED WORDS` / `UNAPPROVED PHRASES`.
+2. Approved POS/meaning for every `POS / MEANING TRAPS` item (e.g., `CHECK`, `DAMAGE`, `TEST` are noun-only).
+3. Keep `OUT-OF-DICTIONARY` words (`TN/TV` in `chunk`) **only** if valid **Technical Nouns** (Rule 1.5, 22 categories) or **Technical Verbs** (Rule 1.12, 4 categories); otherwise replace with STE words.
+4. Core rules below (edge cases: [references/rules-summary.md](./references/rules-summary.md) or `python3 "$STE" lookup <word> --examples`).
 
-Run `verify` on your translated STE output:
+### Step 3 — Verify Locally (1-Pass Fix Loop)
 
 ```bash
-python3 scripts/ste_tool.py verify --mode procedural --text "<translated STE text>"
+python3 "$STE" verify --mode procedural --text "<translated STE>"
 ```
 
-- Exit code `0` (`RESULT: PASS`): double-check any remaining POS traps and TN/TV words, then deliver the translated text.
-- Exit code `1` (`RESULT: FAIL`): fix only the flagged lines and re-run `verify` once.
+Use the same `--ui` / `--glossary` / `--tn` / `--compact` flags as Step 1.
+- Exit `0` (`RESULT: PASS`): double-check remaining POS traps and TN/TV words, then deliver.
+- Exit `1` (`RESULT: FAIL`): fix only flagged lines and re-run `verify` once.
 
-## Core ASD-STE100 Issue 9 Rules (Quick Reference)
+## Core ASD-STE100 Issue 9 Rules
 
-- **Words (Sec 1)**: Use only STE dictionary words (exact approved POS, meaning, and listed verb/adj forms), valid Technical Nouns (Rule 1.5 — never as verbs, Rule 1.7), and valid Technical Verbs (Rule 1.12 — never as nouns, Rule 1.13). American English spelling (Rule 1.14). Keep terminology consistent (Rules 1.11, 9.4).
-- **Multi-word Nouns (Sec 2)**: Max **3 words** (Rule 2.1). Break longer noun clusters with prepositions (`of`, `on`, `in`, `for`). Official TNs > 3 words: write in full once, then use a shorter form or approved abbreviation (Rule 2.2).
-- **Verbs (Sec 3)**: Only **6 forms**: infinitive, imperative, simple present, simple past, simple future (`will` + infinitive), past participle **only as an adjective** (Rules 3.1–3.3). No complex auxiliaries (`shall`, `should`, `may`, `would`, `could`, `have to`, `has been`, `is being` — Rule 3.4). No `-ing` verbs (Rule 3.5: only as TN or TN modifier). **Active voice** (Rule 3.6; passive allowed in descriptive text only when agent is unknown). Use action verbs, not nominalizations (Rule 3.7: write `Measure the length`, not `Take a measurement of the length`).
-- **Sentences (Sec 4)**: Short, clear, no omitted words or contractions (Rule 4.2). Use vertical lists for complex items (Rule 4.3). Use articles (`the`, `a`, `an`) or demonstratives (`this`, `these`) before nouns (Rule 4.5).
-- **Procedural (Sec 5)**: Max **20 words/sentence** (Rule 5.1). **One instruction per sentence** unless simultaneous (Rule 5.2). **Imperative mood** (Rule 5.3; avoid `must` except safety/critical conditions). Put **condition first**, then comma, then command (Rule 5.4: `When the surface is dry, apply the primer.`). Notes give information only, never instructions (Rule 5.5).
-- **Descriptive (Sec 6)**: Max **25 words/sentence** (Rule 6.3). One topic per paragraph (Rule 6.5). Max **6 sentences/paragraph** (Rule 6.6).
-- **Safety (Sec 7)**: Identify risk level (`WARNING` = injury/death, `CAUTION` = equipment damage — Rule 7.1). Start with clear command/condition (Rule 7.2), then explain the risk/result (Rule 7.3).
-- **Punctuation & Word Count (Sec 8)**: **No semicolons `;`** (Rule 8.1). Hyphenate directly related words (Rule 8.2). Word count: colon before list ends sentence (Rule 8.4); parenthetical `(...)` = 1 word (Rule 8.5); number + unit (`5 V`, `800 kPa`) = 1 word (Rule 8.6.2); hyphenated word = 1 word (Rule 8.7).
-- **Practices & GRs (Sec 9)**: Restructure when word-for-word fails (Rule 9.1). No phrasal verbs (Rule 9.3). Keep `that` after verbs like `make sure that` (GR-1). Avoid ambiguous `with` / `this` / pronouns (GR-2..4). No Latin abbreviations (`e.g.`, `i.e.`, `etc.` — GR-6). Gender-neutral language only — no `he`/`she` (GR-7).
+- **Words (Sec 1)**: Dictionary words only (exact POS, meaning, listed forms), valid TNs (1.5; never verbs, 1.7), valid TVs (1.12; never nouns, 1.13). American spelling (1.14). Consistent terms (1.11, 9.4).
+- **Multi-word Nouns (Sec 2)**: Max **3 words** (2.1); break longer clusters with prepositions (`of`, `on`, `in`, `for`). Official TNs >3w: full form once, then shorter form/approved abbr (2.2).
+- **Verbs (Sec 3)**: **6 forms** only: infinitive, imperative, simple present/past/future (`will` + infinitive), past participle **as adjective only** (3.1–3.3). No complex auxiliaries (`shall`, `should`, `may`, `would`, `could`, `have to`, `has been`, `is being` — 3.4). No `-ing` verbs (3.5: TN/TN modifier only). **Active voice** (3.6; passive in descriptive only if agent unknown). Action verbs, not nominalizations (3.7: `Measure the length`, not `Take a measurement of the length`).
+- **Sentences (Sec 4)**: Short, clear; no omissions or contractions (4.2). Vertical lists for complex items (4.3). Articles (`the`, `a`, `an`) or demonstratives (`this`, `these`) before nouns (4.5).
+- **Procedural (Sec 5)**: Max **20 w/sentence** (5.1). One instruction/sentence unless simultaneous (5.2). **Imperative mood** (5.3; `must` only for safety/critical). **Condition first**, comma, command (5.4: `When the surface is dry, apply the primer.`). Notes = info only, no instructions (5.5).
+- **Descriptive (Sec 6)**: Max **25 w/sentence** (6.3). One topic/paragraph (6.5). Max **6 sentences/paragraph** (6.6).
+- **Safety (Sec 7)**: `WARNING` = injury/death, `CAUTION` = damage (7.1). Command/condition first (7.2), then risk/result (7.3).
+- **Punctuation & Count (Sec 8)**: **No semicolons `;`** (8.1). Hyphenate directly related words (8.2). Count: colon before list ends sentence (8.4); `(...)` = 1w (8.5); number + unit (`5 V`, `800 kPa`) = 1w (8.6.2); hyphenated word = 1w (8.7).
+- **Practices & GRs (Sec 9)**: Restructure freely (9.1). No phrasal verbs (9.3). Keep `that` after verbs like `make sure that` (GR-1). Avoid ambiguous `with`/`this`/pronouns (GR-2..4). No Latin abbrs (`e.g.`, `i.e.`, `etc.` — GR-6). Gender-neutral only, no `he`/`she` (GR-7).
 
-## Resources & Maintenance
+## Resources
 
-- Compact rules reference: [references/rules-summary.md](./references/rules-summary.md)
-- Dictionary lookup: `python3 scripts/ste_tool.py lookup <word1> <word2> --examples`
-- Rebuild JSON index from `source/ASD-STE100_ISSUE9.md`: `python3 scripts/build_dict.py`
-- Original specification archive: `source/ASD-STE100_ISSUE9.md` and `source/ASD-STE100_ISSUE9.pdf` (reference only when needed).
+- Rules summary: [references/rules-summary.md](./references/rules-summary.md)
+- Lookup: `python3 "$STE" lookup <w1> <w2> --examples`
+- Rebuild JSON from `source/ASD-STE100_ISSUE9.md`: `python3 <skill-dir>/scripts/build_dict.py`
+- Source archive: `source/ASD-STE100_ISSUE9.md` and `source/ASD-STE100_ISSUE9.pdf`

@@ -6,8 +6,8 @@ A token-efficient **Simplified Technical English (ASD-STE100 Issue 9, January 20
 
 The full ASD-STE100 Issue 9 specification (`source/ASD-STE100_ISSUE9.md`) is ~624 KB (~160k tokens). Instead of loading the dictionary or manual into an LLM prompt, this skill:
 
-1. Pre-compiles the entire Part 2 dictionary (878 approved entries, 1,320 unapproved entries, 208 approved verbs, 39 recurring errors) into `data/ste100_dict.json`.
-2. Runs deterministic local analysis (`scripts/ste_tool.py analyze`) to check sentence word limits (Rules 5.1, 6.3, 8.4–8.7), paragraph limits (Rule 6.6), punctuation/contractions/Latin abbreviations/gendered pronouns/complex auxiliaries, and emits **only** the unapproved words and POS traps present in the input text (~150–400 tokens).
+1. Pre-compiles the entire Part 2 dictionary (879 approved entries, 1,319 unapproved entries, 208 approved verbs, 39 recurring errors, 1,498 inflections + 26 multi-word) into `data/ste100_dict.json`.
+2. Runs deterministic local analysis (`scripts/ste_tool.py analyze`) to check sentence word limits (Rules 5.1, 6.3, 8.4–8.7), paragraph limits (Rule 6.6), punctuation/contractions/Latin abbreviations/gendered pronouns/complex auxiliaries, and emits **only** the unapproved words and POS traps present in the input text.
 3. Verifies the LLM's rewritten STE output locally (`scripts/ste_tool.py verify`) with exit code `0` on pass or `1` on remaining violations.
 
 ## Repository Layout
@@ -38,8 +38,11 @@ Install (symlink) into Antigravity (`~/.gemini/config/skills/` & `~/.agents/skil
 ## CLI Usage
 
 ```bash
-# Pre-analyze English text before translating (procedural = max 20w/sent, descriptive = max 25w/sent)
+# Invoke via the skill directory path (works from any cwd; install.sh symlinks resolve cleanly)
 python3 scripts/ste_tool.py analyze --mode procedural --file input.md --tn "PCB,MCU,regulator"
+
+# Minimal-token output (--compact), GUI/modal strings (--ui), or full headers (--verbose)
+python3 scripts/ste_tool.py analyze --mode descriptive --ui --compact --file modal_strings.txt
 
 # Verify translated STE text (exit 0 = pass, exit 1 = violations remain)
 python3 scripts/ste_tool.py verify --mode procedural --file output_ste.md --tn "PCB,MCU,regulator"
@@ -47,7 +50,7 @@ python3 scripts/ste_tool.py verify --mode procedural --file output_ste.md --tn "
 # Look up specific words with official STE/Non-STE examples
 python3 scripts/ste_tool.py lookup ensure rotate above check --examples
 
-# Chunk a long document for consistent, low-token translation
+# Chunk a long document (shared header + line-ranged deltas, ~1.0x input / ~0.75x with --compact; supports --json, --examples)
 python3 scripts/ste_tool.py chunk --mode descriptive --file manual.md --max-words 350
 
 # Rebuild dictionary JSON from source/ASD-STE100_ISSUE9.md
