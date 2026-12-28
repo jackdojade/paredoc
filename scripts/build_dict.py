@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Parse source/ASD-STE100_ISSUE9.md into a compact JSON index (data/ste100_dict.json).
+"""Parse source/ASD-STE100_ISSUE9.md into a compact JSON index (data/paredoc_dict.json).
 
 Zero external dependencies (Python 3.9+ stdlib only).
 """
@@ -12,7 +12,7 @@ from typing import Dict, List, Optional, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SOURCE_MD = REPO_ROOT / "source" / "ASD-STE100_ISSUE9.md"
-OUT_JSON = REPO_ROOT / "data" / "ste100_dict.json"
+OUT_JSON = REPO_ROOT / "data" / "paredoc_dict.json"
 
 POS_RE = re.compile(
     r"^(?P<head>.+?)\s*\((?P<pos>n|v|adj|adv|prep|conj|pron|art|TN|TV|prefix)\)(?P<rest>.*)$"

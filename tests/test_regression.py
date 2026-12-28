@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Zero-dependency regression suite for the asd-ste100 skill.
+"""Zero-dependency regression suite for paredoc.
 
 Run from the repository root:
     python3 -m unittest discover -s tests -v
@@ -16,14 +16,14 @@ from pathlib import Path
 from typing import Optional
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DICT_PATH = REPO_ROOT / "data" / "ste100_dict.json"
-STE_TOOL = REPO_ROOT / "scripts" / "ste_tool.py"
+DICT_PATH = REPO_ROOT / "data" / "paredoc_dict.json"
+PAREDOC_CLI = REPO_ROOT / "scripts" / "paredoc.py"
 RULES_SUMMARY = REPO_ROOT / "references" / "rules-summary.md"
 FIXTURE_PATH = REPO_ROOT / "tests" / "fixtures" / "standard_examples.json"
 
 
 def run_cli(*args: str, stdin_text: Optional[str] = None) -> subprocess.CompletedProcess:
-    cmd = [sys.executable, str(STE_TOOL), *args]
+    cmd = [sys.executable, str(PAREDOC_CLI), *args]
     return subprocess.run(
         cmd,
         input=stdin_text,
@@ -185,10 +185,10 @@ class TestIssue9StandardBenchmark(unittest.TestCase):
     def setUpClass(cls):
         cls.fixture = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
         sys.path.insert(0, str(REPO_ROOT / "scripts"))
-        import ste_tool
+        import paredoc
 
-        cls.ste_tool = ste_tool
-        cls.ste_dict = ste_tool.STEDictionary(DICT_PATH)
+        cls.paredoc = paredoc
+        cls.ste_dict = paredoc.STEDictionary(DICT_PATH)
 
     def test_word_count_rules_8_4_to_8_7(self):
         wrong = []
@@ -199,10 +199,10 @@ class TestIssue9StandardBenchmark(unittest.TestCase):
                 continue
             checked += 1
             if entry.get("rule_id") == "8.4":
-                first_sent = self.ste_tool.split_paragraphs_and_sentences(entry["ste"])[0][0]
-                got = self.ste_tool.count_ste_words(first_sent)
+                first_sent = self.paredoc.split_paragraphs_and_sentences(entry["ste"])[0][0]
+                got = self.paredoc.count_ste_words(first_sent)
             else:
-                got = self.ste_tool.count_ste_words(entry["ste"])
+                got = self.paredoc.count_ste_words(entry["ste"])
             if got != wc:
                 wrong.append((entry["id"], entry["rule_id"], got, wc, entry["ste"]))
         self.assertGreaterEqual(checked, 14)
@@ -218,7 +218,7 @@ class TestIssue9StandardBenchmark(unittest.TestCase):
         for entry in entries:
             mode = entry.get("mode", "procedural")
             if entry.get("non_ste"):
-                rep = self.ste_tool.analyze_text(
+                rep = self.paredoc.analyze_text(
                     entry["non_ste"], self.ste_dict, mode=mode
                 )
                 if not _report_has_hard_failure(rep):
@@ -226,7 +226,7 @@ class TestIssue9StandardBenchmark(unittest.TestCase):
                     if entry.get("check_verify", True):
                         fns_checked.append((entry["id"], entry["rule_id"], entry["non_ste"]))
 
-            rep_ste = self.ste_tool.analyze_text(
+            rep_ste = self.paredoc.analyze_text(
                 entry["ste"], self.ste_dict, mode=mode
             )
             if _report_has_hard_failure(rep_ste):

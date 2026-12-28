@@ -1,19 +1,19 @@
 ---
-name: asd-ste100
+name: paredoc
 description: >-
-  Translate, rewrite, or audit English technical documentation to comply with
-  ASD-STE100 Issue 9 (Simplified Technical English, January 2025) using a
-  token-efficient local dictionary analyzer and compliance verifier. Use when
-  the user asks to convert text to Simplified Technical English (STE), rewrite
-  procedures/manuals/descriptions per ASD-STE100, or check text for STE
-  compliance.
+  Translate, rewrite, and verify English technical docs against ASD-STE100
+  Issue 9 (Simplified Technical English, January 2025) using a local,
+  zero-dependency dictionary analyzer and delta verifier that minimizes LLM
+  token usage. Use when the user asks to convert text to Simplified Technical
+  English (STE), rewrite procedures/manuals/descriptions per ASD-STE100, or
+  check text for STE compliance.
 ---
 
-# ASD-STE100 Issue 9 — Simplified Technical English Translator
+# paredoc — Simplified Technical English (ASD-STE100 Issue 9) Tool
 
 Translate and verify English against **ASD-STE100 Issue 9 (January 2025)** with minimal token usage.
 
-> **Token-Efficiency Rule**: NEVER read `source/ASD-STE100_ISSUE9.md` (624 KB) or `data/ste100_dict.json` (689 KB) into context. Always run `<skill-dir>/scripts/ste_tool.py` (works from any cwd; `install.sh` symlinks resolve cleanly).
+> **Token-Efficiency Rule**: NEVER read `source/ASD-STE100_ISSUE9.md` (624 KB) or `data/paredoc_dict.json` (689 KB) into context. Always run `<skill-dir>/scripts/paredoc.py` (works from any cwd; `install.sh` symlinks resolve cleanly).
 
 ## Workflow
 
@@ -23,13 +23,13 @@ Choose text mode first:
 
 ### Step 1 — Pre-Analyze Locally
 
-Set `STE="<skill-dir>/scripts/ste_tool.py"` (absolute path to this skill's directory).
+Set `PAREDOC="<skill-dir>/scripts/paredoc.py"` (absolute path to this skill's directory).
 
 ```bash
-python3 "$STE" analyze --mode procedural --text "<input>"
-python3 "$STE" analyze --mode descriptive --file doc.md --glossary project_tn.txt
+python3 "$PAREDOC" analyze --mode procedural --text "<input>"
+python3 "$PAREDOC" analyze --mode descriptive --file doc.md --glossary project_tn.txt
 # Long docs (>400w): shared header + per-chunk line-ranged deltas (~1.0x input, ~0.75x --compact)
-python3 "$STE" chunk --mode procedural --file manual.md --max-words 350
+python3 "$PAREDOC" chunk --mode procedural --file manual.md --max-words 350
 ```
 
 Flags (`analyze`, `verify`, and `chunk`):
@@ -45,12 +45,12 @@ Apply:
 1. Every substitution in `UNAPPROVED WORDS` / `UNAPPROVED PHRASES`.
 2. Approved POS/meaning for every `POS / MEANING TRAPS` item (e.g., `CHECK`, `DAMAGE`, `TEST` are noun-only).
 3. Keep `OUT-OF-DICTIONARY` words (`TN/TV` in `chunk`) **only** if valid **Technical Nouns** (Rule 1.5, 22 categories) or **Technical Verbs** (Rule 1.12, 4 categories); otherwise replace with STE words.
-4. Core rules below (edge cases: [references/rules-summary.md](./references/rules-summary.md) or `python3 "$STE" lookup <word> --examples`).
+4. Core rules below (edge cases: [references/rules-summary.md](./references/rules-summary.md) or `python3 "$PAREDOC" lookup <word> --examples`).
 
 ### Step 3 — Verify Locally (1-Pass Fix Loop)
 
 ```bash
-python3 "$STE" verify --mode procedural --text "<translated STE>"
+python3 "$PAREDOC" verify --mode procedural --text "<translated STE>"
 ```
 
 Use the same `--ui` / `--glossary` / `--tn` / `--compact` flags as Step 1.
@@ -72,6 +72,6 @@ Use the same `--ui` / `--glossary` / `--tn` / `--compact` flags as Step 1.
 ## Resources
 
 - Rules summary: [references/rules-summary.md](./references/rules-summary.md)
-- Lookup: `python3 "$STE" lookup <w1> <w2> --examples`
+- Lookup: `python3 "$PAREDOC" lookup <w1> <w2> --examples`
 - Rebuild JSON from `source/ASD-STE100_ISSUE9.md`: `python3 <skill-dir>/scripts/build_dict.py`
 - Source archive: `source/ASD-STE100_ISSUE9.md` and `source/ASD-STE100_ISSUE9.pdf`

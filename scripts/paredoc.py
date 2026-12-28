@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Token-efficient ASD-STE100 Issue 9 analyzer, verifier, lookup, and chunker.
+"""paredoc — Token-efficient ASD-STE100 Issue 9 analyzer, verifier, lookup, and chunker.
 
 Designed to minimize LLM token usage by running deterministic dictionary lookups
 and context-aware rule checks locally before and after LLM rewriting.
@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DICT_PATH = REPO_ROOT / "data" / "ste100_dict.json"
+DICT_PATH = REPO_ROOT / "data" / "paredoc_dict.json"
 
 # Unicode quote/apostrophe normalization for rule matching
 APOSTROPHE_TRANS = str.maketrans({"\u2019": "'", "\u2018": "'", "\u02bc": "'", "`": "'"})
@@ -2255,7 +2255,8 @@ def cmd_chunk(args: argparse.Namespace, ste_dict: STEDictionary) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Token-efficient ASD-STE100 Issue 9 analyzer, verifier, and dictionary tool."
+        prog="paredoc",
+        description="paredoc: token-efficient ASD-STE100 Issue 9 analyzer, verifier, and dictionary tool.",
     )
     sub = parser.add_subparsers(dest="cmd", required=True)
 
