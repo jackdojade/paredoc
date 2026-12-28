@@ -7,13 +7,22 @@ description: >-
   token usage. Use when the user asks to convert text to Simplified Technical
   English (STE), rewrite procedures/manuals/descriptions per ASD-STE100, or
   check text for STE compliance.
+license: PolyForm-Noncommercial-1.0.0
+compatibility: >-
+  Python 3.10+ (thin launchers Python 3.9+). Zero third-party dependencies.
+  Works on macOS, Linux, and Windows.
+metadata:
+  author: Viktar Hryhoryeu
+  version: "0.1.0"
+  homepage: https://paredoc.jackdojade.top
+  repository: https://github.com/jackdojade/paredoc
 ---
 
 # paredoc — Simplified Technical English (ASD-STE100 Issue 9) Tool
 
 Translate and verify English against **ASD-STE100 Issue 9 (January 2025)** with minimal token usage.
 
-> **Token-Efficiency Rule**: NEVER read `references/ASD-STE100_ISSUE9.md` (640 KB) or `src/paredoc/paredoc_dict.json` (689 KB) into context. Always run `<skill-dir>/src/paredoc/paredoc.py` (works from any cwd; `install.sh` symlinks resolve cleanly).
+> **Token-Efficiency Rule**: NEVER read `src/paredoc/paredoc_dict.json` (~689 KB) into context. Always run the `paredoc` CLI (or `python3 <skill-dir>/src/paredoc/cli.py` from a source checkout; `install.py` symlinks resolve cleanly).
 
 ## Workflow
 
@@ -23,13 +32,13 @@ Choose text mode first:
 
 ### Step 1 — Pre-Analyze Locally
 
-Set `PAREDOC="<skill-dir>/src/paredoc/paredoc.py"` (absolute path to this skill's directory).
+Use the installed `paredoc` command when available, or set `PAREDOC="python3 <skill-dir>/src/paredoc/cli.py"`.
 
 ```bash
-python3 "$PAREDOC" analyze --mode procedural --text "<input>"
-python3 "$PAREDOC" analyze --mode descriptive --file doc.md --glossary project_tn.txt
+paredoc analyze --mode procedural --text "<input>"
+paredoc analyze --mode descriptive --file doc.md --glossary project_tn.txt
 # Long docs (>400w): shared header + per-chunk line-ranged deltas (~1.0x input, ~0.75x --compact)
-python3 "$PAREDOC" chunk --mode procedural --file manual.md --max-words 350
+paredoc chunk --mode procedural --file manual.md --max-words 350
 ```
 
 Flags (`analyze`, `verify`, and `chunk`):
@@ -45,12 +54,12 @@ Apply:
 1. Every substitution in `UNAPPROVED WORDS` / `UNAPPROVED PHRASES`.
 2. Approved POS/meaning for every `POS / MEANING TRAPS` item (e.g., `CHECK`, `DAMAGE`, `TEST` are noun-only).
 3. Keep `OUT-OF-DICTIONARY` words (`TN/TV` in `chunk`) **only** if valid **Technical Nouns** (Rule 1.5, 22 categories) or **Technical Verbs** (Rule 1.12, 4 categories); otherwise replace with STE words.
-4. Core rules below (edge cases: [references/rules-summary.md](./references/rules-summary.md) or `python3 "$PAREDOC" lookup <word> --examples`).
+4. Core rules below (edge cases: [references/rules-summary.md](./references/rules-summary.md) or `paredoc lookup <word> --examples`).
 
 ### Step 3 — Verify Locally (1-Pass Fix Loop)
 
 ```bash
-python3 "$PAREDOC" verify --mode procedural --text "<translated STE>"
+paredoc verify --mode procedural --text "<translated STE>"
 ```
 
 Use the same `--ui` / `--glossary` / `--tn` / `--compact` flags as Step 1.
@@ -69,9 +78,11 @@ Use the same `--ui` / `--glossary` / `--tn` / `--compact` flags as Step 1.
 - **Punctuation & Count (Sec 8)**: **No semicolons `;`** (8.1). Hyphenate directly related words (8.2). Count: colon before list ends sentence (8.4); `(...)` = 1w (8.5); number + unit (`5 V`, `800 kPa`) = 1w (8.6.2); hyphenated word = 1w (8.7).
 - **Practices & GRs (Sec 9)**: Restructure freely (9.1). No phrasal verbs (9.3). Keep `that` after verbs like `make sure that` (GR-1). Avoid ambiguous `with`/`this`/pronouns (GR-2..4). No Latin abbrs (`e.g.`, `i.e.`, `etc.` — GR-6). Gender-neutral only, no `he`/`she` (GR-7).
 
-## Resources
+## Related Documents
 
-- Rules summary: [references/rules-summary.md](./references/rules-summary.md)
-- Lookup: `python3 "$PAREDOC" lookup <w1> <w2> --examples`
-- Rebuild JSON from `references/ASD-STE100_ISSUE9.md`: `python3 <skill-dir>/src/paredoc/build_dict.py`
-- Source archive: `references/ASD-STE100_ISSUE9.md` and `references/ASD-STE100_ISSUE9.pdf`
+Required Notice: Copyright 2026 Viktar Hryhoryeu
+
+- [Writing Rules Summary](./references/rules-summary.md)
+- [Deployment Guide](./references/deployment.md)
+- [LICENSE](./LICENSE) and [NOTICE](./NOTICE)
+- [CONTRIBUTING.md](./CONTRIBUTING.md)

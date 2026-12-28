@@ -1,0 +1,32 @@
+{
+  "name": "paredoc",
+  "owner": {
+    "name": "Viktar Hryhoryeu",
+    "email": "contact@jackdojade.top"
+  },
+  "metadata": {
+    "description": "Translate, rewrite, and verify English technical docs against ASD-STE100 Issue 9 locally with minimal LLM token usage.",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "paredoc",
+      "source": "./",
+      "description": "Translate, rewrite, and verify English technical docs against ASD-STE100 Issue 9 locally with minimal LLM token usage.",
+      "version": "0.1.0",
+      "author": {
+        "name": "Viktar Hryhoryeu",
+        "email": "contact@jackdojade.top"
+      },
+      "homepage": "https://paredoc.jackdojade.top",
+      "repository": "https://github.com/jackdojade/paredoc",
+      "license": "PolyForm-Noncommercial-1.0.0",
+      "keywords": [
+        "llm",
+        "agent-skills"
+      ],
+      "strict": false,
+      "skills": "./"
+    }
+  ]
+}

@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Parse references/ASD-STE100_ISSUE9.md into a compact JSON index (src/paredoc/paredoc_dict.json).
+# Required Notice: Copyright 2026 Viktar Hryhoryeu
+"""Parse private/source/ASD-STE100_ISSUE9.md into a compact JSON index (src/paredoc/paredoc_dict.json).
 
 Zero external dependencies (Python 3.9+ stdlib only).
 """
+
+from __future__ import annotations
 
 import json
 import re
@@ -12,7 +15,7 @@ from typing import Dict, List, Optional, Tuple
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = PACKAGE_DIR.parent.parent
-SOURCE_MD = REPO_ROOT / "references" / "ASD-STE100_ISSUE9.md"
+SOURCE_MD = REPO_ROOT / "private" / "source" / "ASD-STE100_ISSUE9.md"
 OUT_JSON = PACKAGE_DIR / "paredoc_dict.json"
 
 INLINE_IMAGE_RE = re.compile(r"!\[[^]]*\]\([^)]*\)")

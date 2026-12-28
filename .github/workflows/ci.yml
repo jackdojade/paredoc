@@ -1,0 +1,269 @@
+name: CI and Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*.*.*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate syntax, metadata, licenses, SkillsMP, PyPI, and archive
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Check Python 3.9 syntax for thin launcher and utility modules
+        run: |
+          python3 - <<'PY'
+          import ast
+          from pathlib import Path
+
+          launchers = (
+              "src/paredoc/__init__.py",
+              "src/paredoc/__main__.py",
+              "src/paredoc/runtime.py",
+              "src/paredoc/cli.py",
+              "src/install.py",
+              "src/package_release.py",
+          )
+          for rel in launchers:
+              src = Path(rel).read_text(encoding="utf-8")
+              ast.parse(src, filename=rel, feature_version=(3, 9))
+          print(f"Python 3.9 grammar OK for {len(launchers)} launcher/utility modules.")
+          PY
+
+      - name: Compile all Python scripts on Python 3.10
+        run: python3 -m compileall -q src
+
+      - name: Run stdlib unit and smoke test suite
+        run: python3 -m unittest discover -s src/tests -v
+
+      - name: Run Python SAST scan (Bandit)
+        run: |
+          python3 -m pip install --upgrade "bandit>=1.7.10"
+          bandit -r src/paredoc src/install.py src/package_release.py -ll -q
+
+      - name: Validate manifests, version sync, SkillsMP SKILL.md, licenses, and hygiene
+        run: |
+          python3 - <<'PY'
+          import json
+          import re
+          import subprocess
+          from pathlib import Path
+
+          root = Path(".")
+
+          pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
+          m = re.search(r'^version\s*=\s*"([^"]+)"', pyproject, re.M)
+          assert m, "Missing version in pyproject.toml"
+          version = m.group(1)
+
+          pkg_init = (root / "src" / "paredoc" / "__init__.py").read_text(encoding="utf-8")
+          assert f'__version__ = "{version}"' in pkg_init, "src/paredoc/__init__.py version mismatch"
+
+          pkg_py = (root / "src" / "package_release.py").read_text(encoding="utf-8")
+          assert f'DEFAULT_VERSION = "{version}"' in pkg_py, "DEFAULT_VERSION mismatch"
+
+          for doc_rel in ("README.md", "references/deployment.md"):
+              doc_text = (root / doc_rel).read_text(encoding="utf-8")
+              assert f"paredoc-v{version}.zip" in doc_text, f"{doc_rel} archive version mismatch"
+              stale = set(re.findall(r"paredoc-v([0-9]+\.[0-9]+\.[0-9]+)\.zip", doc_text)) - {version}
+              assert not stale, f"Stale archive versions in {doc_rel}: {sorted(stale)}"
+
+          skill_md = (root / "SKILL.md").read_text(encoding="utf-8")
+          fm_match = re.match(r"^---\n(.*?)\n---\n", skill_md, re.S)
+          assert fm_match, "SKILL.md missing valid YAML frontmatter block"
+          fm = fm_match.group(1)
+
+          name_m = re.search(r"^name:\s*([a-z0-9-]+)\s*$", fm, re.M)
+          assert name_m and name_m.group(1) == "paredoc", "SKILL.md name mismatch"
+          assert 1 <= len(name_m.group(1)) <= 64, "SKILL.md name length out of range"
+
+          desc_m = re.search(r"^description:\s*(?:>-\s*\n((?:[ \t]+.+\n?)+)|(.+))", fm, re.M)
+          assert desc_m, "SKILL.md missing description"
+          desc = " ".join((desc_m.group(1) or desc_m.group(2)).split())
+          assert 1 <= len(desc) <= 1024, f"SKILL.md description length invalid: {len(desc)}"
+
+          lic_m = re.search(r"^license:\s*(\S+)\s*$", fm, re.M)
+          assert lic_m and lic_m.group(1) == "PolyForm-Noncommercial-1.0.0", "SKILL.md license mismatch"
+
+          meta_ver_m = re.search(r'^\s+version:\s*"([^"]+)"\s*$', fm, re.M)
+          assert meta_ver_m and meta_ver_m.group(1) == version, "SKILL.md metadata.version mismatch"
+
+          for target in re.findall(r"\]\(\./([^)#]+)\)", skill_md):
+              assert (root / target).exists(), f"Broken relative link in SKILL.md: ./{target}"
+
+          plugin = json.loads((root / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+          assert plugin["name"] == "paredoc", "plugin.json name mismatch"
+          assert plugin["version"] == version, "plugin.json version mismatch"
+
+          marketplace = json.loads((root / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+          assert marketplace["name"] == "paredoc", "marketplace.json name mismatch"
+          assert marketplace["metadata"]["version"] == version, "marketplace.json metadata.version mismatch"
+          assert marketplace["plugins"][0]["version"] == version, "marketplace.json plugin version mismatch"
+
+          for req in ("LICENSE", "LICENSE-COMMERCIAL.md", "NOTICE", "CONTRIBUTING.md", "SECURITY.md", "SKILL.md", "README.md"):
+              assert (root / req).is_file(), f"Missing mandatory file: {req}"
+
+          notice = (root / "NOTICE").read_text(encoding="utf-8")
+          assert notice.startswith("Required Notice:"), "NOTICE line 1 must start with Required Notice:"
+
+          tracked = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+          forbidden_patterns = ("private/", "AGENTS.md", ".agents", "CLAUDE.md", "ste_glossary", "ste100", ".pdf")
+          bad = [p for p in tracked if any(tok in p for tok in forbidden_patterns)]
+          assert not bad, f"Forbidden tracked files: {bad}"
+
+          print(f"All validation checks passed for version {version} ({len(tracked)} tracked files).")
+          PY
+
+      - name: Build and verify PyPI sdist and wheel in private/release
+        run: |
+          mkdir -p private/release
+          python3 -m pip install --upgrade build twine
+          python3 -m build --outdir private/release
+          python3 -m twine check --strict private/release/paredoc-*.whl private/release/paredoc-*.tar.gz
+          python3 - <<'PY'
+          import re
+          import tarfile
+          import zipfile
+          from pathlib import Path
+
+          pyproject = Path("pyproject.toml").read_text(encoding="utf-8")
+          version = re.search(r'^version\s*=\s*"([^"]+)"', pyproject, re.M).group(1)
+
+          release_dir = Path("private/release")
+          wheels = sorted(release_dir.glob(f"paredoc-{version}-*.whl"))
+          sdists = sorted(release_dir.glob(f"paredoc-{version}.tar.gz"))
+          assert len(wheels) == 1, f"Expected 1 wheel for {version}, got {wheels}"
+          assert len(sdists) == 1, f"Expected 1 sdist for {version}, got {sdists}"
+
+          forbidden = ("private/", "AGENTS.md", ".agents", "CLAUDE.md", "ste_glossary", "ste100", ".git/", ".pdf")
+
+          with zipfile.ZipFile(wheels[0]) as zf:
+              wnames = zf.namelist()
+              bad_w = [n for n in wnames if any(tok in n for tok in forbidden)]
+              assert not bad_w, f"Forbidden files in wheel: {bad_w}"
+              assert not any(n.startswith("tests/") for n in wnames), "tests/ leaked into wheel"
+              assert not any(n.endswith(("install.py", "package_release.py")) for n in wnames), "Repo utility leaked into wheel"
+              meta = zf.read(f"paredoc-{version}.dist-info/METADATA").decode("utf-8")
+              assert "License-Expression: PolyForm-Noncommercial-1.0.0" in meta, "Missing PEP 639 License-Expression"
+              assert "Classifier: License ::" not in meta, "Deprecated License trove classifier present"
+
+          with tarfile.open(sdists[0], "r:gz") as tf:
+              snames = tf.getnames()
+              bad_s = [n for n in snames if any(tok in n for tok in forbidden)]
+              assert not bad_s, f"Forbidden files in sdist: {bad_s}"
+              assert not any("src/tests/" in n for n in snames), "src/tests/ leaked into sdist"
+
+          print(f"PyPI artifacts OK: {wheels[0].name}, {sdists[0].name}")
+          PY
+
+      - name: Upload PyPI distribution artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-package-distributions
+          path: |
+            private/release/*.whl
+            private/release/*.tar.gz
+
+      - name: Audit installed build and release toolchain (pip-audit, advisory)
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          python3 -m pip install --upgrade pip-audit
+          python3 -m pip_audit --local --progress-spinner off
+
+      - name: Build and verify Scope A release archive
+        run: |
+          python3 src/package_release.py
+          python3 - <<'PY'
+          import re
+          import zipfile
+          from pathlib import Path
+
+          pyproject = Path("pyproject.toml").read_text(encoding="utf-8")
+          version = re.search(r'^version\s*=\s*"([^"]+)"', pyproject, re.M).group(1)
+          zip_path = Path("private/release") / f"paredoc-v{version}.zip"
+          assert zip_path.is_file(), f"Missing {zip_path}"
+          with zipfile.ZipFile(zip_path) as zf:
+              names = zf.namelist()
+          forbidden = ("AGENTS.md", ".agents", "CLAUDE.md", "ste_glossary", "ste100", "private/", ".git/")
+          bad = [n for n in names if any(tok in n for tok in forbidden)]
+          assert not bad, f"Forbidden files in archive: {bad}"
+          print(f"Archive OK: {zip_path} ({len(names)} entries)")
+          PY
+
+  release:
+    name: Publish Scope A GitHub Release
+    needs: validate
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Verify tag matches project version and build archive
+        id: build
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PY_VERSION="$(python3 -c 'import re, pathlib; print(re.search(r"^version\s*=\s*\"([^\"]+)\"", pathlib.Path("pyproject.toml").read_text(), re.M).group(1))')"
+          if [ "$TAG_VERSION" != "$PY_VERSION" ]; then
+            echo "Tag version ($TAG_VERSION) does not match pyproject.toml ($PY_VERSION)" >&2
+            exit 1
+          fi
+          python3 src/package_release.py --version "$TAG_VERSION"
+          cd private/release
+          sha256sum "paredoc-v${TAG_VERSION}.zip" > "paredoc-v${TAG_VERSION}.zip.sha256"
+          echo "version=${TAG_VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release with archive and SHA-256 checksum
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            private/release/paredoc-v${{ steps.build.outputs.version }}.zip
+            private/release/paredoc-v${{ steps.build.outputs.version }}.zip.sha256
+
+  publish-pypi:
+    name: Publish package to PyPI (Trusted Publishing)
+    needs: validate
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/paredoc
+    permissions:
+      id-token: write
+    steps:
+      - name: Download validated distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: python-package-distributions
+          path: private/release/
+
+      - name: Publish to PyPI via OIDC
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: private/release/

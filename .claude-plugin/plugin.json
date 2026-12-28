@@ -1,0 +1,18 @@
+{
+  "name": "paredoc",
+  "version": "0.1.0",
+  "description": "Translate, rewrite, and verify English technical docs against ASD-STE100 Issue 9 locally with minimal LLM token usage.",
+  "author": {
+    "name": "Viktar Hryhoryeu",
+    "email": "contact@jackdojade.top",
+    "url": "https://paredoc.jackdojade.top"
+  },
+  "homepage": "https://paredoc.jackdojade.top",
+  "repository": "https://github.com/jackdojade/paredoc",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "keywords": [
+    "llm",
+    "agent-skills"
+  ],
+  "skills": "./"
+}

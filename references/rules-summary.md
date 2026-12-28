@@ -1,6 +1,6 @@
 # ASD-STE100 Issue 9 — Compact Writing Rules Reference
 
-Distilled from `references/ASD-STE100_ISSUE9.md` (Part 1: Writing Rules & General Recommendations, Issue 9, January 2025).
+Distilled from ASD-STE100 Issue 9 (Part 1: Writing Rules & General Recommendations, January 2025).
 
 ## Section 1 — Words
 

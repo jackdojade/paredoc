@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Required Notice: Copyright 2026 Viktar Hryhoryeu
 """paredoc — Token-efficient ASD-STE100 Issue 9 analyzer, verifier, lookup, and chunker.
 
 Designed to minimize LLM token usage by running deterministic dictionary lookups
@@ -6,12 +7,19 @@ and context-aware rule checks locally before and after LLM rewriting.
 Zero external dependencies (Python 3.9+ stdlib only).
 """
 
+from __future__ import annotations
+
 import argparse
 import json
 import re
 import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from paredoc import __version__
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = PACKAGE_DIR.parent.parent
@@ -2254,11 +2262,12 @@ def cmd_chunk(args: argparse.Namespace, ste_dict: STEDictionary) -> int:
     return 0
 
 
-def main() -> int:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="paredoc",
         description="paredoc: token-efficient ASD-STE100 Issue 9 analyzer, verifier, and dictionary tool.",
     )
+    parser.add_argument("--version", action="version", version=f"paredoc {__version__}")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     for name, fn in [("analyze", cmd_analyze), ("verify", cmd_verify)]:
@@ -2294,7 +2303,12 @@ def main() -> int:
     pc.add_argument("--verbose", action="store_true", help="Include empty JSON fields.")
     pc.set_defaults(func=cmd_chunk)
 
-    args = parser.parse_args()
+    return parser
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
     ste_dict = STEDictionary()
     return args.func(args, ste_dict)
 

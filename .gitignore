@@ -1,45 +1,40 @@
-# macOS
+# Exclude all private local workspace files (input, output, release, webpage, promo-video, AGENTS.md, STE glossary)
+private/
+
+# Exclude root symlinks to private workspace files and local agent instruction files
+AGENTS.md
+.agents
+CLAUDE.md
+*ste_glossary*
+*ste100*
+
+# OS and Python artifacts
 .DS_Store
-.AppleDouble
-.LSOverride
-._*
-.Spotlight-V100
-.Trashes
-
-# Windows
 Thumbs.db
-ehthumbs.db
-Desktop.ini
-
-# Linux
-*~
-.directory
-
-# Python
 __pycache__/
 *.py[cod]
 *$py.class
-*.egg-info/
-.eggs/
-build/
-dist/
 .venv/
 venv/
-ENV/
+*.egg-info/
+dist/
+build/
 .pytest_cache/
-.mypy_cache/
-.ruff_cache/
 
-# Editors / IDEs
-.vscode/
-.idea/
-*.swp
-*.swo
-*.swn
-
-# Logs and temporary files
-*.log
-*.tmp
-*.bak
+# Confidential data, credentials, keys, and environment files
 .env
-.env.local
+.env.*
+*.env
+*password*
+*passwd*
+*secret*
+*credential*
+*token*
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.jks
+id_rsa*
+id_ed25519*

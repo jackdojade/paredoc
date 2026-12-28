@@ -184,11 +184,13 @@ class TestIssue9StandardBenchmark(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.fixture = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
-        sys.path.insert(0, str(REPO_ROOT / "src" / "paredoc"))
-        import paredoc
+        src_dir = str(REPO_ROOT / "src")
+        if src_dir not in sys.path:
+            sys.path.insert(0, src_dir)
+        from paredoc import paredoc as paredoc_mod
 
-        cls.paredoc = paredoc
-        cls.ste_dict = paredoc.STEDictionary(DICT_PATH)
+        cls.paredoc = paredoc_mod
+        cls.ste_dict = paredoc_mod.STEDictionary(DICT_PATH)
 
     def test_word_count_rules_8_4_to_8_7(self):
         wrong = []
