@@ -13,7 +13,7 @@ description: >-
 
 Translate and verify English against **ASD-STE100 Issue 9 (January 2025)** with minimal token usage.
 
-> **Token-Efficiency Rule**: NEVER read `source/ASD-STE100_ISSUE9.md` (624 KB) or `data/paredoc_dict.json` (689 KB) into context. Always run `<skill-dir>/scripts/paredoc.py` (works from any cwd; `install.sh` symlinks resolve cleanly).
+> **Token-Efficiency Rule**: NEVER read `references/ASD-STE100_ISSUE9.md` (640 KB) or `src/paredoc/paredoc_dict.json` (689 KB) into context. Always run `<skill-dir>/src/paredoc/paredoc.py` (works from any cwd; `install.sh` symlinks resolve cleanly).
 
 ## Workflow
 
@@ -23,7 +23,7 @@ Choose text mode first:
 
 ### Step 1 — Pre-Analyze Locally
 
-Set `PAREDOC="<skill-dir>/scripts/paredoc.py"` (absolute path to this skill's directory).
+Set `PAREDOC="<skill-dir>/src/paredoc/paredoc.py"` (absolute path to this skill's directory).
 
 ```bash
 python3 "$PAREDOC" analyze --mode procedural --text "<input>"
@@ -73,5 +73,5 @@ Use the same `--ui` / `--glossary` / `--tn` / `--compact` flags as Step 1.
 
 - Rules summary: [references/rules-summary.md](./references/rules-summary.md)
 - Lookup: `python3 "$PAREDOC" lookup <w1> <w2> --examples`
-- Rebuild JSON from `source/ASD-STE100_ISSUE9.md`: `python3 <skill-dir>/scripts/build_dict.py`
-- Source archive: `source/ASD-STE100_ISSUE9.md` and `source/ASD-STE100_ISSUE9.pdf`
+- Rebuild JSON from `references/ASD-STE100_ISSUE9.md`: `python3 <skill-dir>/src/paredoc/build_dict.py`
+- Source archive: `references/ASD-STE100_ISSUE9.md` and `references/ASD-STE100_ISSUE9.pdf`
