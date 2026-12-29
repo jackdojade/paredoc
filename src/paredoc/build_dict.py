@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Required Notice: Copyright 2026 Viktar Hryhoryeu
+# Required Notice: Copyright 2027 Viktar Hryhoryeu
 """Build a local paredoc dictionary index (paredoc_dict.json) from a user-supplied
 ASD-STE100 Issue 9 Markdown or PDF copy (BYO-spec).
 

@@ -13,7 +13,7 @@ compatibility: >-
   Works on macOS, Linux, and Windows.
 metadata:
   author: Viktar Hryhoryeu
-  version: "0.1.0"
+  version: "1.0.0"
   homepage: https://paredoc.jackdojade.top
   repository: https://github.com/jackdojade/paredoc
 ---
@@ -116,7 +116,7 @@ Use the same `--ui` / `--glossary` / `--tn` / `--compact` flags as Step 1.
 
 ## Related Documents
 
-Required Notice: Copyright 2026 Viktar Hryhoryeu
+Required Notice: Copyright 2027 Viktar Hryhoryeu
 
 - [Writing Rules Summary](./references/rules-summary.md)
 - [Deployment Guide](./references/deployment.md)

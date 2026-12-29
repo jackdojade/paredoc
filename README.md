@@ -39,7 +39,7 @@ uv tool install paredoc
 
 ### Portable Source Archive (Scope A) & Local Skill Install
 
-Download `paredoc-v0.1.0.zip` from [GitHub Releases](https://github.com/jackdojade/paredoc/releases) (or clone the repository) and install the skill into Antigravity (`~/.gemini/config/skills/` & `~/.agents/skills/`), Codex (`~/.codex/skills/`), and Claude Code (`~/.claude/skills/`):
+Download `paredoc-v1.0.0.zip` from [GitHub Releases](https://github.com/jackdojade/paredoc/releases) (or clone the repository) and install the skill into Antigravity (`~/.gemini/config/skills/` & `~/.agents/skills/`), Codex (`~/.codex/skills/`), and Claude Code (`~/.claude/skills/`):
 
 ```bash
 python3 src/install.py

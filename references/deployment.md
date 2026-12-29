@@ -10,11 +10,11 @@ uv tool install paredoc
 
 ## 2. Install from Scope A Release Archive
 
-Download `paredoc-v0.1.0.zip` and verify its `.sha256` checksum from https://github.com/jackdojade/paredoc/releases:
+Download `paredoc-v1.0.0.zip` and verify its `.sha256` checksum from https://github.com/jackdojade/paredoc/releases:
 
 ```bash
-unzip paredoc-v0.1.0.zip
-cd paredoc-v0.1.0
+unzip paredoc-v1.0.0.zip
+cd paredoc-v1.0.0
 python3 src/install.py
 ```
 

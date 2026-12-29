@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "paredoc"
-version = "0.1.0"
+version = "1.0.0"
 description = "Independent BYO-spec ASD-STE100 Issue 9 authoring-aid CLI and agent skill for local STE checking with minimal LLM token usage."
 readme = "README.md"
 license = "PolyForm-Noncommercial-1.0.0"

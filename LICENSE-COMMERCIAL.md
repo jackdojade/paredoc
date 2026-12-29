@@ -1,6 +1,6 @@
 # paredoc Commercial License
 
-Required Notice: Copyright 2026 Viktar Hryhoryeu
+Required Notice: Copyright 2027 Viktar Hryhoryeu
 
 `paredoc` is dual-licensed under the PolyForm Noncommercial License 1.0.0 (`LICENSE`)
 and a separate commercial license for commercial use.

@@ -1,4 +1,4 @@
-# Required Notice: Copyright 2026 Viktar Hryhoryeu
+# Required Notice: Copyright 2027 Viktar Hryhoryeu
 """Stdlib unit and smoke tests for paredoc (runs cleanly without a BYO-spec dict)."""
 
 from __future__ import annotations

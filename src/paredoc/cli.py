@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Required Notice: Copyright 2026 Viktar Hryhoryeu
+# Required Notice: Copyright 2027 Viktar Hryhoryeu
 """Thin Python 3.9-compatible CLI entrypoint for paredoc."""
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-# Required Notice: Copyright 2026 Viktar Hryhoryeu
+# Required Notice: Copyright 2027 Viktar Hryhoryeu
 """Module entrypoint for python -m paredoc."""
 
 from __future__ import annotations

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Required Notice: Copyright 2026 Viktar Hryhoryeu
+# Required Notice: Copyright 2027 Viktar Hryhoryeu
 """paredoc — Token-efficient ASD-STE100 Issue 9 analyzer, verifier, lookup, and chunker.
 
 Designed to minimize LLM token usage by running deterministic dictionary lookups

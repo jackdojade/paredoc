@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Required Notice: Copyright 2026 Viktar Hryhoryeu
+# Required Notice: Copyright 2027 Viktar Hryhoryeu
 """OS-agnostic installer that links or copies the paredoc skill into agent skill directories."""
 
 from __future__ import annotations

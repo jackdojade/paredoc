@@ -1,4 +1,4 @@
-# Required Notice: Copyright 2026 Viktar Hryhoryeu
+# Required Notice: Copyright 2027 Viktar Hryhoryeu
 """Python 3.9-compatible runtime and uv-tool discovery helpers."""
 
 from __future__ import annotations
