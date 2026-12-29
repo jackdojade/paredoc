@@ -1,15 +1,15 @@
 ---
 name: paredoc
 description: >-
-  Translate, rewrite, and verify English technical docs against ASD-STE100
-  Issue 9 (Simplified Technical English, January 2025) using a local,
-  zero-dependency dictionary analyzer and delta verifier that minimizes LLM
-  token usage. Use when the user asks to convert text to Simplified Technical
-  English (STE), rewrite procedures/manuals/descriptions per ASD-STE100, or
-  check text for STE compliance.
+  Independent BYO-spec authoring aid to draft, check, and verify English
+  technical docs against ASD-STE100 Issue 9 (Simplified Technical English,
+  January 2025) using a local, zero-dependency dictionary analyzer and delta
+  verifier that minimizes LLM token usage. Use when the user asks to draft or
+  check technical text for Simplified Technical English (STE) compliance.
 license: PolyForm-Noncommercial-1.0.0
 compatibility: >-
   Python 3.10+ (thin launchers Python 3.9+). Zero third-party dependencies.
+  Requires a user-supplied local ASD-STE100 Issue 9 copy (BYO-spec).
   Works on macOS, Linux, and Windows.
 metadata:
   author: Viktar Hryhoryeu
@@ -18,11 +18,39 @@ metadata:
   repository: https://github.com/jackdojade/paredoc
 ---
 
-# paredoc — Simplified Technical English (ASD-STE100 Issue 9) Tool
+# paredoc — BYO-Spec Simplified Technical English (ASD-STE100 Issue 9) Authoring Aid
 
-Translate and verify English against **ASD-STE100 Issue 9 (January 2025)** with minimal token usage.
+Draft and check English technical documentation against **ASD-STE100 Issue 9 (January 2025)** locally with minimal token usage.
 
-> **Token-Efficiency Rule**: NEVER read `src/paredoc/paredoc_dict.json` (~689 KB) into context. Always run the `paredoc` CLI (or `python3 <skill-dir>/src/paredoc/cli.py` from a source checkout; `install.py` symlinks resolve cleanly).
+> **Disclaimer & Confidentiality**: `paredoc` is an independent authoring aid and is **not** endorsed, certified, or authorized by ASD or STEMG. `ASD-STE100` and `Simplified Technical English` are European Union registered trademarks of ASD. The local `paredoc` CLI runs 100% offline, but any LLM rewriting sends text to your chosen model runtime — use a local/in-house model for proprietary or safety-critical documentation. Final STE compliance and technical accuracy remain the responsibility of a human author.
+
+> **Token-Efficiency Rule**: NEVER read `paredoc_dict.json` (~689 KB) into context. Always run the `paredoc` CLI (or `python3 <skill-dir>/src/paredoc/cli.py` from a source checkout; `install.py` symlinks resolve cleanly).
+
+## Step 0 — Ensure Local BYO-Spec Dictionary Is Ready
+
+`paredoc` does **not** redistribute the ASD-STE100 specification or dictionary. Check status first:
+
+```bash
+paredoc init --status
+```
+
+If no local dictionary is found:
+1. Request a free official PDF copy of ASD-STE100 Issue 9 from ASD/STEMG: https://www.asd-ste100.org/STE_downloads.html#article02-2l
+2. Build your local index (`~/.local/share/paredoc/paredoc_dict.json`, or `%LOCALAPPDATA%\paredoc\paredoc_dict.json` on Windows; override via `--output`, `--dict`, or `PAREDOC_DICT`):
+   - **Recommended (100% offline, highest table fidelity via `/reapmd`)**:
+     ```bash
+     reapmd export --input ASD-STE100_ISSUE9.pdf
+     paredoc init --from-md ASD-STE100_ISSUE9.md
+     # Or in one step when reapmd is on PATH:
+     paredoc init --from-pdf ASD-STE100_ISSUE9.pdf
+     ```
+   - **Generic alternative (no `reapmd` required)**:
+     ```bash
+     pip install pdfplumber   # or pymupdf
+     paredoc init --from-pdf ASD-STE100_ISSUE9.pdf --generic
+     # Or convert the PDF to Markdown tables with any tool (Docling, Marker, Pandoc, etc.):
+     paredoc init --from-md <converted.md>
+     ```
 
 ## Workflow
 
@@ -43,12 +71,14 @@ paredoc chunk --mode procedural --file manual.md --max-words 350
 
 Flags (`analyze`, `verify`, and `chunk`):
 - `--tn "A,B"` / `--glossary file`: approved Technical Nouns/Verbs.
+- `--dict path`: override local BYO-spec dictionary path (default: `PAREDOC_DICT` or user data dir).
 - `--ui`: GUI/modal line-delimited strings (prevents fake 6.3/6.6 merges; keeps real sentence errors).
-- `--compact`: hard violations only — lowest tokens for batch/repeated runs.
+- `--compact`: hard violations only — lowest tokens (in default mode still surfaces review-item counts).
+- `--auto`: automated/unattended output (omits human-review invitations; matches CI/script mode). Default mode invites human review.
 - `--verbose`: full explanatory headers and empty JSON fields.
-- `--json` / `--examples`: compact JSON / official STE examples (supported on `chunk` too).
+- `--json` / `--examples`: compact JSON / STE examples from your local BYO-spec index (supported on `chunk` too).
 
-### Step 2 — Rewrite Using Delta Report + Core Rules
+### Step 2 — Draft Rewrite Using Delta Report + Core Rules
 
 Apply:
 1. Every substitution in `UNAPPROVED WORDS` / `UNAPPROVED PHRASES`.
@@ -56,15 +86,21 @@ Apply:
 3. Keep `OUT-OF-DICTIONARY` words (`TN/TV` in `chunk`) **only** if valid **Technical Nouns** (Rule 1.5, 22 categories) or **Technical Verbs** (Rule 1.12, 4 categories); otherwise replace with STE words.
 4. Core rules below (edge cases: [references/rules-summary.md](./references/rules-summary.md) or `paredoc lookup <word> --examples`).
 
-### Step 3 — Verify Locally (1-Pass Fix Loop)
+### Step 3 — Verify Locally & Invite Human Review
 
 ```bash
-paredoc verify --mode procedural --text "<translated STE>"
+# Default (invites human review):
+paredoc verify --mode procedural --text "<draft STE>"
+# Automated / unattended script mode (omits human-review invitation):
+paredoc verify --mode procedural --auto --text "<draft STE>"
 ```
 
 Use the same `--ui` / `--glossary` / `--tn` / `--compact` flags as Step 1.
-- Exit `0` (`RESULT: PASS`): double-check remaining POS traps and TN/TV words, then deliver.
 - Exit `1` (`RESULT: FAIL`): fix only flagged lines and re-run `verify` once.
+- Exit `0` (`RESULT: PASS`): deliver the result as an **STE-assisted draft for human review** (unless the user explicitly requested automated `--auto` batch output), and explicitly note:
+  1. Any remaining `POS / MEANING TRAPS` or uncheckable semantic/structure rules (topic sentences, one-instruction-per-sentence clarity, factual accuracy).
+  2. Any assumed `TN`/`TV` words not supplied in `--glossary` / `--tn`.
+  3. Any safety instructions (`WARNING` / `CAUTION`) or numeric limits requiring mandatory human engineering review.
 
 ## Core ASD-STE100 Issue 9 Rules
 

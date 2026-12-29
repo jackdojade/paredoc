@@ -27,7 +27,7 @@ INCLUDE_FILES = (
 )
 MANDATORY_FILES = ("LICENSE", "LICENSE-COMMERCIAL.md", "NOTICE")
 INCLUDE_DIRS = ("src", "references", "assets")
-EXCLUDE_PARTS = {"__pycache__", ".DS_Store", ".pytest_cache", "ste_glossary.txt"}
+EXCLUDE_PARTS = {"__pycache__", ".DS_Store", ".pytest_cache", "ste_glossary.txt", "paredoc_dict.json"}
 
 
 def _validate_release_inputs(root: Path) -> None:

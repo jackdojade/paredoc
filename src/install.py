@@ -29,7 +29,7 @@ ALLOW_FILES = (
     ".gitignore",
 )
 ALLOW_DIRS = ("src", "references", "assets")
-EXCLUDE_PARTS = {"__pycache__", ".DS_Store", ".pytest_cache", "ste_glossary.txt"}
+EXCLUDE_PARTS = {"__pycache__", ".DS_Store", ".pytest_cache", "ste_glossary.txt", "paredoc_dict.json"}
 
 
 def _copy_allowlist(src: Path, dst: Path) -> None:

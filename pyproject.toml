@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "paredoc"
 version = "0.1.0"
-description = "Translate, rewrite, and verify English technical docs against ASD-STE100 Issue 9 locally with minimal LLM token usage."
+description = "Independent BYO-spec ASD-STE100 Issue 9 authoring-aid CLI and agent skill for local STE checking with minimal LLM token usage."
 readme = "README.md"
 license = "PolyForm-Noncommercial-1.0.0"
 license-files = ["LICENSE", "NOTICE"]
@@ -43,6 +43,9 @@ paredoc = "paredoc.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/paredoc"]
+exclude = [
+    "src/paredoc/paredoc_dict.json",
+]
 
 [tool.hatch.build.targets.wheel.force-include]
 "references/licenses" = "paredoc/_licenses"
@@ -66,4 +69,5 @@ exclude = [
     "**/*.pyc",
     "**/*.pyo",
     "**/.DS_Store",
+    "**/paredoc_dict.json",
 ]

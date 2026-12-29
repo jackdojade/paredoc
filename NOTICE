@@ -10,3 +10,14 @@ LICENSE-COMMERCIAL.md, contact@jackdojade.top, https://paredoc.jackdojade.top).
 PolyForm-Noncommercial-1.0.0 applies ONLY to paredoc project code and documentation.
 Third-party Python packages and external assets remain governed by their own
 upstream licenses listed in references/licenses/THIRD_PARTY_NOTICES.md.
+
+ASD-STE100 Non-Endorsement & Trademark Notice
+---------------------------------------------
+paredoc is an independent authoring aid and is NOT endorsed, certified,
+validated, or authorized by ASD or the Simplified Technical English Maintenance
+Group (STEMG).
+
+ASD-STE100 and Simplified Technical English are European Union registered
+trademarks owned by the Aerospace, Security and Defence Industries Association
+of Europe (ASD). Neither the official ASD-STE100 specification nor any compiled
+ASD-STE100 dictionary is redistributed with paredoc (BYO-spec).

@@ -1,22 +1,78 @@
 #!/usr/bin/env python3
 # Required Notice: Copyright 2026 Viktar Hryhoryeu
-"""Parse private/source/ASD-STE100_ISSUE9.md into a compact JSON index (src/paredoc/paredoc_dict.json).
+"""Build a local paredoc dictionary index (paredoc_dict.json) from a user-supplied
+ASD-STE100 Issue 9 Markdown or PDF copy (BYO-spec).
 
-Zero external dependencies (Python 3.9+ stdlib only).
+Zero external dependencies (Python 3.10+ stdlib only).
+Optional PDF conversion backends:
+  - Recommended: reapmd CLI (100% offline, highest table fidelity)
+  - Generic fallback: pdfplumber or PyMuPDF (fitz), or any Markdown converter via --from-md
 """
 
 from __future__ import annotations
 
+import argparse
+import importlib
 import json
+import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = PACKAGE_DIR.parent.parent
-SOURCE_MD = REPO_ROOT / "private" / "source" / "ASD-STE100_ISSUE9.md"
-OUT_JSON = PACKAGE_DIR / "paredoc_dict.json"
+DEFAULT_LOCAL_SOURCE_MD = REPO_ROOT / "private" / "source" / "ASD-STE100_ISSUE9.md"
+OFFICIAL_DOWNLOAD_URL = "https://www.asd-ste100.org/STE_downloads.html#article02-2l"
+
+
+def default_dict_path() -> Path:
+    """Return the OS-appropriate user-writable path for the local BYO-spec dictionary."""
+    if os.name == "nt":
+        base = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+        return base / "paredoc" / "paredoc_dict.json"
+    xdg = os.environ.get("XDG_DATA_HOME", "").strip()
+    base = Path(xdg).expanduser() if xdg else (Path.home() / ".local" / "share")
+    return base / "paredoc" / "paredoc_dict.json"
+
+
+def resolve_dict_path(explicit: Optional[str] = None) -> Path:
+    """Resolve the dictionary path: --dict > PAREDOC_DICT > user data dir > package dir."""
+    if explicit:
+        return Path(explicit).expanduser()
+    env_path = os.environ.get("PAREDOC_DICT", "").strip()
+    if env_path:
+        return Path(env_path).expanduser()
+    user_path = default_dict_path()
+    if user_path.is_file():
+        return user_path
+    pkg_path = PACKAGE_DIR / "paredoc_dict.json"
+    if pkg_path.is_file():
+        return pkg_path
+    return user_path
+
+
+def missing_dict_instructions(target_path: Path) -> str:
+    """Return an actionable BYO-spec setup message when paredoc_dict.json is not present."""
+    return (
+        f"Local BYO-spec dictionary not found at: {target_path}\n"
+        "paredoc does not redistribute the copyrighted ASD-STE100 specification or dictionary.\n\n"
+        "Quick setup (Bring Your Own Spec):\n"
+        f"  1. Request a free official copy of ASD-STE100 Issue 9 from ASD/STEMG:\n"
+        f"     {OFFICIAL_DOWNLOAD_URL}\n"
+        "  2. Build your local dictionary index (choose one):\n"
+        "     - Recommended (100% offline, highest table fidelity with reapmd):\n"
+        "         reapmd export --input ASD-STE100_ISSUE9.pdf\n"
+        "         paredoc init --from-md ASD-STE100_ISSUE9.md\n"
+        "       (Or run `paredoc init --from-pdf ASD-STE100_ISSUE9.pdf` when `reapmd` is on PATH.)\n"
+        "     - Generic (no reapmd required):\n"
+        "         pip install pdfplumber && paredoc init --from-pdf ASD-STE100_ISSUE9.pdf --generic\n"
+        "       Or convert the PDF to Markdown tables with any tool (Docling, Marker, Pandoc, etc.)\n"
+        "       and run: paredoc init --from-md <converted.md>\n"
+    )
 
 INLINE_IMAGE_RE = re.compile(r"!\[[^]]*\]\([^)]*\)")
 
@@ -203,16 +259,38 @@ def finalize_notes(items: List[str]) -> List[str]:
     return pass2
 
 
+def _heading_text(line: str) -> str:
+    """Return normalized lowercase heading text without Markdown '#' or emphasis."""
+    return re.sub(r"[#*_`]+", "", line).strip().lower()
+
+
+def _is_heading_named(line: str, target: str) -> bool:
+    """True when `line` is a Markdown heading (or bold title) matching `target`."""
+    stripped = line.strip()
+    if stripped.startswith("|") or stripped.startswith("- {"):
+        return False
+    if stripped.startswith("#"):
+        return _heading_text(stripped) == target
+    if stripped.startswith("**") and stripped.endswith("**"):
+        return _heading_text(stripped) == target
+    return False
+
+
 def parse_recurring_errors(lines: List[str]) -> List[Dict[str, str]]:
     errors: List[Dict[str, str]] = []
     in_section = False
     for line in lines:
-        if "#### List of recurring errors" in line:
-            in_section = True
+        if not in_section:
+            if _is_heading_named(line, "list of recurring errors"):
+                in_section = True
             continue
-        if in_section and line.startswith("<!-- Page 147"):
+        if (
+            line.startswith("<!-- Page 147")
+            or _is_heading_named(line, "list of approved verbs")
+            or ("word (part of speech)" in line.lower() and line.lstrip().startswith("|"))
+        ):
             break
-        if in_section and line.startswith("|"):
+        if line.lstrip().startswith("|"):
             cells = split_md_row(line)
             if len(cells) >= 2 and not is_separator_row(cells):
                 if cells[0].lower() == "non-ste":
@@ -226,12 +304,16 @@ def parse_approved_verbs(lines: List[str]) -> List[str]:
     verbs: List[str] = []
     in_section = False
     for line in lines:
-        if "#### List of approved verbs" in line:
-            in_section = True
+        if not in_section:
+            if _is_heading_named(line, "list of approved verbs"):
+                in_section = True
             continue
-        if in_section and line.startswith("<!-- Page 148"):
+        if (
+            line.startswith("<!-- Page 148")
+            or ("word (part of speech)" in line.lower() and line.lstrip().startswith("|"))
+        ):
             break
-        if in_section and line.startswith("|"):
+        if line.lstrip().startswith("|"):
             cells = split_md_row(line)
             if is_separator_row(cells):
                 continue
@@ -245,12 +327,23 @@ def parse_approved_verbs(lines: List[str]) -> List[str]:
 
 
 def parse_dictionary(lines: List[str]) -> Tuple[List[dict], List[dict], List[str]]:
-    """Parse Part 2 dictionary tables starting at Page 149."""
-    start_idx = 0
+    """Parse Part 2 dictionary tables (works with reapmd page markers or generic Markdown)."""
+    start_idx = -1
     for i, line in enumerate(lines):
         if "<!-- Page 149 -->" in line:
             start_idx = i
             break
+    if start_idx < 0:
+        for i, line in enumerate(lines):
+            s = line.strip().lower()
+            if s.startswith("|") and (
+                "word (part of speech)" in s
+                or ("approved meaning" in s and "alternatives" in s)
+            ):
+                start_idx = i
+                break
+    if start_idx < 0:
+        start_idx = 0
 
     entries: List[dict] = []
     index_by_key: Dict[Tuple[str, str, bool], dict] = {}
@@ -514,15 +607,21 @@ def build_inflection_index(
     return infl, mw_infl
 
 
-def main() -> int:
-    if not SOURCE_MD.exists():
-        print(f"Error: source markdown not found at {SOURCE_MD}", file=sys.stderr)
-        return 1
+def build_from_markdown(source_md: Path, out_json: Path) -> Tuple[dict, List[str]]:
+    """Parse an ASD-STE100 Issue 9 Markdown file and write paredoc_dict.json."""
+    if not source_md.is_file():
+        raise FileNotFoundError(f"Source Markdown not found: {source_md}")
 
-    lines = SOURCE_MD.read_text(encoding="utf-8").splitlines()
+    lines = source_md.read_text(encoding="utf-8").splitlines()
     recurring_errors = parse_recurring_errors(lines)
     approved_verbs = parse_approved_verbs(lines)
     approved_entries, unapproved_entries, unparsed = parse_dictionary(lines)
+    if not approved_entries and not unapproved_entries:
+        raise ValueError(
+            f"No ASD-STE100 dictionary table rows were found in {source_md}. "
+            "Ensure the Markdown contains Part 2 tables with a 'Word (part of speech)' header."
+        )
+
     inflection_index, multiword_inflection_index = build_inflection_index(
         approved_entries, unapproved_entries
     )
@@ -538,6 +637,7 @@ def main() -> int:
             "recurring_errors": len(recurring_errors),
             "inflections": len(inflection_index),
             "multiword_inflections": len(multiword_inflection_index),
+            "unparsed_rows": len(unparsed),
         },
         "recurring_errors": recurring_errors,
         "approved_verbs": approved_verbs,
@@ -547,10 +647,189 @@ def main() -> int:
         "multiword_inflections": multiword_inflection_index,
     }
 
-    OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
-    OUT_JSON.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    out_json.parent.mkdir(parents=True, exist_ok=True)
+    out_json.write_text(
+        json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    return payload, unparsed
 
-    print(f"Wrote {OUT_JSON} ({OUT_JSON.stat().st_size / 1024:.1f} KB)")
+
+def find_reapmd_command() -> Optional[List[str]]:
+    """Locate an installed `reapmd` CLI executable if available on PATH."""
+    exe = shutil.which("reapmd")
+    if exe:
+        return [exe]
+    return None
+
+
+def _table_to_md(rows: List[List[Optional[str]]]) -> List[str]:
+    """Convert extracted PDF table rows into GFM pipe-table lines."""
+    md_lines: List[str] = []
+    if not rows:
+        return md_lines
+    width = max(len(r) for r in rows if r)
+    if width < 2:
+        return md_lines
+    for idx, raw_row in enumerate(rows):
+        if not raw_row:
+            continue
+        cells = [
+            re.sub(r"\s+", " ", (c or "").replace("|", "/")).strip()
+            for c in list(raw_row) + [""] * (width - len(raw_row))
+        ]
+        if not any(cells):
+            continue
+        md_lines.append("| " + " | ".join(cells) + " |")
+        if idx == 0:
+            md_lines.append("| " + " | ".join(["---"] * width) + " |")
+    return md_lines
+
+
+def extract_tables_generic_pdf(pdf_path: Path, out_md: Path) -> str:
+    """Generic PDF-to-Markdown table extractor using pdfplumber or PyMuPDF (fitz)."""
+    md_lines: List[str] = []
+
+    try:
+        pdfplumber = importlib.import_module("pdfplumber")
+    except ImportError:
+        pdfplumber = None
+
+    if pdfplumber is not None:
+        with pdfplumber.open(str(pdf_path)) as pdf:
+            for page_no, page in enumerate(pdf.pages, 1):
+                md_lines.append(f"\n<!-- Page {page_no} -->\n")
+                text = page.extract_text() or ""
+                for heading in ("List of recurring errors", "List of approved verbs"):
+                    if heading.lower() in text.lower():
+                        md_lines.append(f"#### {heading}\n")
+                for tbl in page.extract_tables() or []:
+                    md_lines.extend(_table_to_md(tbl))
+                    md_lines.append("")
+        out_md.write_text("\n".join(md_lines), encoding="utf-8")
+        return "pdfplumber"
+
+    try:
+        fitz = importlib.import_module("fitz")
+    except ImportError:
+        fitz = None
+
+    if fitz is not None:
+        doc = fitz.open(str(pdf_path))
+        try:
+            for page_no, page in enumerate(doc, 1):
+                md_lines.append(f"\n<!-- Page {page_no} -->\n")
+                text = page.get_text("text") or ""
+                for heading in ("List of recurring errors", "List of approved verbs"):
+                    if heading.lower() in text.lower():
+                        md_lines.append(f"#### {heading}\n")
+                if hasattr(page, "find_tables"):
+                    finder = page.find_tables()
+                    for tbl in getattr(finder, "tables", []) or []:
+                        md_lines.extend(_table_to_md(tbl.extract()))
+                        md_lines.append("")
+        finally:
+            doc.close()
+        out_md.write_text("\n".join(md_lines), encoding="utf-8")
+        return "pymupdf"
+
+    raise RuntimeError(
+        "No PDF-to-Markdown backend found.\n"
+        "Choose one of these options:\n"
+        "  1. Recommended (100% offline, highest table fidelity):\n"
+        "     Install `reapmd` (`pip install reapmd` or `uv tool install reapmd`, or use the /reapmd skill),\n"
+        "     then run `paredoc init --from-pdf <ASD-STE100_ISSUE9.pdf>`.\n"
+        "  2. Generic Python PDF extractor:\n"
+        "     Run `pip install pdfplumber` (or `pip install pymupdf`),\n"
+        "     then run `paredoc init --from-pdf <ASD-STE100_ISSUE9.pdf> --generic`.\n"
+        "  3. Any external Markdown converter (Docling, Marker, Pandoc, etc.):\n"
+        "     Convert the official PDF to Markdown tables, then run `paredoc init --from-md <converted.md>`."
+    )
+
+
+def build_from_pdf(
+    pdf_path: Path,
+    out_json: Path,
+    *,
+    prefer_generic: bool = False,
+    keep_md: Optional[Path] = None,
+) -> Tuple[dict, List[str], str]:
+    """Convert a user-supplied ASD-STE100 PDF to Markdown and build paredoc_dict.json."""
+    if not pdf_path.is_file():
+        raise FileNotFoundError(f"Source PDF not found: {pdf_path}")
+
+    with tempfile.TemporaryDirectory(prefix="paredoc_init_") as tmpdir:
+        tmp_dir = Path(tmpdir)
+        reapmd_cmd = None if prefer_generic else find_reapmd_command()
+        if reapmd_cmd is not None:
+            backend = "reapmd"
+            cmd = [*reapmd_cmd, "export", "--input", str(pdf_path), "--output", str(tmp_dir)]
+            res = subprocess.run(cmd, capture_output=True, text=True)
+            if res.returncode != 0:
+                raise RuntimeError(
+                    f"reapmd export failed (exit {res.returncode}):\n"
+                    f"{(res.stderr or res.stdout).strip()}"
+                )
+            md_candidates = sorted(tmp_dir.glob("*.md"))
+            if not md_candidates:
+                raise RuntimeError(f"reapmd did not produce a Markdown file in {tmp_dir}")
+            md_path = md_candidates[0]
+        else:
+            md_path = tmp_dir / f"{pdf_path.stem}.md"
+            backend = extract_tables_generic_pdf(pdf_path, md_path)
+
+        if keep_md is not None:
+            keep_md.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(md_path, keep_md)
+
+        payload, unparsed = build_from_markdown(md_path, out_json)
+        return payload, unparsed, backend
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Build local paredoc_dict.json from a user-supplied ASD-STE100 Issue 9 Markdown or PDF file."
+    )
+    src = parser.add_mutually_exclusive_group()
+    src.add_argument("--from-md", type=Path, help="Path to converted ASD-STE100 Issue 9 Markdown file.")
+    src.add_argument("--from-pdf", type=Path, help="Path to official ASD-STE100 Issue 9 PDF file.")
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help=f"Destination JSON path (default: {default_dict_path()}).",
+    )
+    parser.add_argument(
+        "--generic",
+        action="store_true",
+        help="Skip reapmd and use generic PDF extraction (pdfplumber/PyMuPDF) with --from-pdf.",
+    )
+    parser.add_argument(
+        "--keep-md",
+        type=Path,
+        default=None,
+        help="Optional path to save intermediate Markdown when using --from-pdf.",
+    )
+    args = parser.parse_args(argv)
+    out_json = (args.output or default_dict_path()).expanduser()
+
+    try:
+        if args.from_pdf is not None:
+            payload, unparsed, backend = build_from_pdf(
+                args.from_pdf.expanduser(),
+                out_json,
+                prefer_generic=args.generic,
+                keep_md=args.keep_md.expanduser() if args.keep_md else None,
+            )
+            print(f"Converted PDF via {backend} and wrote {out_json} ({out_json.stat().st_size / 1024:.1f} KB)")
+        else:
+            source_md = (args.from_md or DEFAULT_LOCAL_SOURCE_MD).expanduser()
+            payload, unparsed = build_from_markdown(source_md, out_json)
+            print(f"Wrote {out_json} ({out_json.stat().st_size / 1024:.1f} KB)")
+    except (FileNotFoundError, RuntimeError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
     print(json.dumps(payload["stats"], indent=2))
     if unparsed:
         print(f"Unparsed rows ({len(unparsed)}):")

@@ -16,7 +16,18 @@ from pathlib import Path
 from typing import Optional
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-DICT_PATH = REPO_ROOT / "src" / "paredoc" / "paredoc_dict.json"
+SRC_DIR = REPO_ROOT / "src"
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
+
+from paredoc.build_dict import resolve_dict_path
+
+DICT_PATH = resolve_dict_path()
+HAS_BYO_DICT = DICT_PATH.is_file()
+SKIP_BYO_MSG = (
+    f"Local BYO-spec dictionary not built at {DICT_PATH}. "
+    "Run `paredoc init --from-md <ASD-STE100_ISSUE9.md>` or `--from-pdf <pdf>` to run full regression tests."
+)
 PAREDOC_CLI = REPO_ROOT / "src" / "paredoc" / "paredoc.py"
 RULES_SUMMARY = REPO_ROOT / "references" / "rules-summary.md"
 FIXTURE_PATH = REPO_ROOT / "src" / "tests" / "fixtures" / "standard_examples.json"
@@ -46,6 +57,7 @@ def _balanced_parens(text: str) -> bool:
     return depth == 0
 
 
+@unittest.skipUnless(HAS_BYO_DICT, SKIP_BYO_MSG)
 class TestDictionaryIntegrity(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -180,6 +192,7 @@ class TestDictionaryIntegrity(unittest.TestCase):
             self.assertNotIn(adv, infl, f"Unapproved adverb masked by inflections: {adv}")
 
 
+@unittest.skipUnless(HAS_BYO_DICT, SKIP_BYO_MSG)
 class TestIssue9StandardBenchmark(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -265,6 +278,7 @@ def _report_has_hard_failure(rep: dict) -> bool:
     )
 
 
+@unittest.skipUnless(HAS_BYO_DICT, SKIP_BYO_MSG)
 class TestRuleAndCLIRegressions(unittest.TestCase):
     def test_text_empty_does_not_block(self):
         proc = run_cli("verify", "--mode", "procedural", "--text", "")

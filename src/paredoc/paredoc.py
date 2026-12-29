@@ -20,10 +20,17 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from paredoc import __version__
+from paredoc.build_dict import (
+    build_from_markdown,
+    build_from_pdf,
+    default_dict_path,
+    missing_dict_instructions,
+    resolve_dict_path,
+)
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = PACKAGE_DIR.parent.parent
-DICT_PATH = PACKAGE_DIR / "paredoc_dict.json"
+DICT_PATH = default_dict_path()
 
 # Unicode quote/apostrophe normalization for rule matching
 APOSTROPHE_TRANS = str.maketrans({"\u2019": "'", "\u2018": "'", "\u02bc": "'", "`": "'"})
@@ -543,7 +550,13 @@ QUOTED_TEXT_RE = re.compile(r'"[^"]+"|\u201c[^\u201d]+\u201d')
 PAREN_RE = re.compile(r"\([^()]*\)")
 
 # Markdown & UI cleanup regexes
-URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
+AUTOLINK_RE = re.compile(r"<(?:https?|ftp)://[^>\s]+>|<mailto:[^>\s]+>", re.IGNORECASE)
+URL_RE = re.compile(
+    r"(?:https?|ftp)://[^\s<>)\]]+?(?=[.,;:!?]*(?:\s|$|[)\]>\"']))"
+    r"|\bwww\.[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+(?:/[^\s<>)\]]*)?(?=[.,;:!?]*(?:\s|$|[)\]>\"']))"
+    r"|\bmailto:[^\s<>)\]]+",
+    re.IGNORECASE,
+)
 EMAIL_RE = re.compile(r"\b[\w.\-+]+@[\w\-]+\.[\w.\-]+\b")
 PLACEHOLDER_RE = re.compile(r"\{\{?[^{}]+\}\}?|\$\{[^{}]+\}|%[sdif]|<[A-Za-z_][A-Za-z0-9_]*>|%[A-Z_]+%")
 FILEPATH_RE = re.compile(r"(?:~|\.{1,2})/[\w.\-/]+|[A-Za-z]:\\[\w.\-\\]+|%[A-Z_]+%\\[\w.\-\\]+|(?<!\w)\\[\w.\-\\]+")
@@ -551,8 +564,13 @@ FILENAME_RE = re.compile(r"\*?_?[A-Za-z0-9_\-\*]+\.(?:pdf|ccz|glb|gltf|step|stpz
 DOT_EXT_RE = re.compile(r"(?<!\w)\.(?:pdf|ccz|glb|gltf|step|stpz|u3d|wrl|ply|stl|brep|xao|emn|emp|xlsx|xls|csv|tsv|json|yaml|yml|xml|html|htm|css|js|mjs|ts|py|md|txt|svg|png|jpg|jpeg|gif|webp|zip|tar|gz|exe|dmg|app|bin|hex|dxf|dwg|sh|vbs|bat|ps1|cmd)\b", re.IGNORECASE)
 CLI_FLAG_RE = re.compile(r"(?<!\w)--[A-Za-z0-9][A-Za-z0-9\-]*\b")
 BARE_DOMAIN_RE = re.compile(r"\b[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.(?:com|org|net|io|top|to|dev|app|ai|edu|gov|uk|de|pl|eu|co)\b")
-INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
-MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+INLINE_CODE_RE = re.compile(r"``[^`\n]+``|`[^`\n]+`")
+HTML_INLINE_CODE_RE = re.compile(r"<code\b[^>]*>.*?</code>", re.IGNORECASE)
+HTML_PRE_BLOCK_RE = re.compile(r"<pre\b[^>]*>.*?</pre>", re.IGNORECASE | re.DOTALL)
+MD_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\((?:[^()\s]+|\([^()\s]*\))+\)")
+MD_LINK_RE = re.compile(r"\[([^\]]+)\]\((?:[^()\s]+|\([^()\s]*\))+\)")
+MD_REF_DEF_RE = re.compile(r"^\s*\[[^\]]+\]:\s*\S+.*$")
+FENCE_OPEN_RE = re.compile(r"^(`{3,}|~{3,})")
 
 # UI-mode extra tech/extension tokens excluded from unknown_words noise
 UI_TECH_TOKENS: Set[str] = {
@@ -749,12 +767,12 @@ def _normalize_quotes(text: str) -> str:
 
 
 class STEDictionary:
-    def __init__(self, path: Path = DICT_PATH):
-        if not path.exists():
-            raise FileNotFoundError(
-                f"Dictionary index not found at {path}. Run src/paredoc/build_dict.py first."
-            )
-        raw = json.loads(path.read_text(encoding="utf-8"))
+    def __init__(self, path: Optional[Path] = None):
+        resolved = Path(path).expanduser() if path is not None else resolve_dict_path()
+        if not resolved.exists():
+            raise FileNotFoundError(missing_dict_instructions(resolved))
+        self.path = resolved
+        raw = json.loads(resolved.read_text(encoding="utf-8"))
         self.standard = raw.get("standard", "ASD-STE100 Issue 9")
         self.approved_by_lemma: Dict[str, List[dict]] = {}
         self.unapproved_by_lemma: Dict[str, List[dict]] = {}
@@ -911,15 +929,25 @@ class STEDictionary:
 
 
 def _strip_markdown_noise(text: str, ui_mode: bool = False) -> str:
-    """Remove fenced code blocks, markdown table borders, and link URLs for prose checks."""
+    """Remove fenced/HTML code blocks, inline code, URLs, and markdown table borders for prose checks."""
+    text = HTML_PRE_BLOCK_RE.sub("\n", text)
     out_lines: List[str] = []
-    in_fence = False
+    fence_char: Optional[str] = None
+    fence_len = 0
     for line in text.splitlines():
         s = line.strip()
-        if s.startswith("```") or s.startswith("~~~"):
-            in_fence = not in_fence
+        if fence_char is not None:
+            if s.startswith(fence_char * fence_len) and s.strip(fence_char) == "":
+                fence_char = None
+                fence_len = 0
             continue
-        if in_fence:
+        m_fence = FENCE_OPEN_RE.match(s)
+        if m_fence:
+            fence_char = m_fence.group(1)[0]
+            fence_len = len(m_fence.group(1))
+            continue
+        # Skip markdown reference-style link definitions ([id]: https://...)
+        if MD_REF_DEF_RE.match(s):
             continue
         # Skip markdown table separator rows (|---|---|)
         if re.match(r"^\|[\s:\-|]+\|$", s):
@@ -928,15 +956,19 @@ def _strip_markdown_noise(text: str, ui_mode: bool = False) -> str:
         if re.match(r"^[=\-]{3,}$", s) and out_lines:
             out_lines.pop()
             continue
-        # Convert markdown links [label](url) -> label
+        # Strip inline code first so backticked URLs/links stay neutral code placeholders
+        line = INLINE_CODE_RE.sub(" CODETERM ", line)
+        line = HTML_INLINE_CODE_RE.sub(" CODETERM ", line)
+        # Convert markdown images ![alt](url) -> alt, then links [label](url) -> label (handles nested badges [![alt](img)](url))
+        line = MD_IMAGE_RE.sub(r"\1", line)
         line = MD_LINK_RE.sub(r"\1", line)
+        # Always exclude autolinks and bare URLs (http/https/ftp/www/mailto) from prose checks
+        line = AUTOLINK_RE.sub(" ", line)
+        line = URL_RE.sub(" ", line)
         # Replace markdown table pipes with newlines/separators (skip raw table lines)
         if s.startswith("|") and s.endswith("|") and s.count("|") >= 2:
             continue
-        # Replace inline code backticks with neutral placeholder in prose
-        line = INLINE_CODE_RE.sub(" CODE_TERM ", line)
         if ui_mode:
-            line = URL_RE.sub(" ", line)
             line = EMAIL_RE.sub(" ", line)
             line = FILEPATH_RE.sub(" ", line)  # Must run BEFORE PLACEHOLDER_RE so %LOCALAPPDATA%\... stays intact!
             line = PLACEHOLDER_RE.sub(" ", line)
@@ -1021,9 +1053,11 @@ def split_paragraphs_and_sentences(text: str, ui_mode: bool = False) -> List[Lis
     return [sents for _ln, sents in _split_paragraphs_with_lines(text, ui_mode=ui_mode)]
 
 
-def _split_paragraphs_with_lines(text: str, ui_mode: bool = False) -> List[Tuple[int, List[str]]]:
+def _split_paragraphs_with_lines(
+    text: str, ui_mode: bool = False, already_stripped: bool = False
+) -> List[Tuple[int, List[str]]]:
     """Split text into (approx_line_no, sentences) paragraphs, honoring Rule 8.4 and --ui."""
-    cleaned = _strip_markdown_noise(text, ui_mode=ui_mode)
+    cleaned = text if already_stripped else _strip_markdown_noise(text, ui_mode=ui_mode)
     if ui_mode:
         # In UI mode, every non-empty line is independent (no merging labels into fake 6.3/6.6 errors).
         # Also split pipe-delimited table rows ("Col A | Col B | Col C") into separate cells.
@@ -1413,8 +1447,9 @@ def analyze_text(
     glossary = glossary or set()
     glossary_singles, glossary_phrases = _build_glossary_masks(glossary)
 
-    norm_text = _normalize_quotes(text)
-    paragraphs = _split_paragraphs_with_lines(norm_text, ui_mode=ui_mode)
+    # Strip markdown code blocks/URLs BEFORE normalizing quotes so backtick fences/inline code stay intact
+    clean_full = _normalize_quotes(_strip_markdown_noise(text, ui_mode=ui_mode))
+    paragraphs = _split_paragraphs_with_lines(clean_full, ui_mode=ui_mode, already_stripped=True)
 
     structural_issues: List[dict] = []
     style_notes: List[dict] = []
@@ -1443,9 +1478,8 @@ def analyze_text(
             unapproved_meta[word] = via_stem
 
     # Mask multi-word glossary phrases on full text copy for phrase matching
-    clean_full = _strip_markdown_noise(norm_text, ui_mode=ui_mode)
     for gpat in glossary_phrases:
-        clean_full = gpat.sub(" GLOS_TERM ", clean_full)
+        clean_full = gpat.sub(" GLOSTERM ", clean_full)
 
     # Track exact occurrence indices for glossary masking inside each sentence
     total_sentences = 0
@@ -1458,10 +1492,11 @@ def analyze_text(
             loc = f"P{p_idx}.S{s_idx}"
             sent_masked = sent
             for gpat in glossary_phrases:
-                sent_masked = gpat.sub(" GLOS_TERM ", sent_masked)
+                sent_masked = gpat.sub(" GLOSTERM ", sent_masked)
 
             # Skip pure standalone URL/path/code lines
-            if not WORD_TOKEN_RE.search(sent_masked):
+            raw_sent_toks = _tokenize_with_spans(sent_masked)
+            if not any(rt not in {"GLOSTERM", "CODETERM"} for rt, *_ in raw_sent_toks):
                 continue
 
             # Rule 5.1 / 6.3: Sentence length
@@ -1781,10 +1816,10 @@ def analyze_text(
             # Skip words inside paired double quotes (quoted UI/placard labels cannot be changed; Rules 1.14/8.6.5)
             sent_masked = _mask_quoted_for_spelling(sent)
             for gpat in glossary_phrases:
-                sent_masked = gpat.sub(" GLOS_TERM ", sent_masked)
+                sent_masked = gpat.sub(" GLOSTERM ", sent_masked)
             toks = _tokenize_with_spans(sent_masked)
             for i, (raw_tok, low, _st, _en) in enumerate(toks):
-                if raw_tok == "GLOS_TERM" or raw_tok == "CODE_TERM":
+                if raw_tok in {"GLOSTERM", "CODETERM"}:
                     continue
                 # Skip pure acronyms/codes/part numbers BEFORE updating seen_tokens!
                 if any(ch.isdigit() for ch in raw_tok):
@@ -1973,8 +2008,9 @@ def format_compact_report(
     verify_mode: bool = False,
     verbose: bool = False,
     compact: bool = False,
+    auto: bool = False,
 ) -> str:
-    """Format analysis in a token-efficient plain-text layout for LLMs."""
+    """Format analysis in a token-efficient plain-text layout for LLMs and writers."""
     st = report["stats"]
     lines: List[str] = []
     header = "STE-VERIFY" if verify_mode else "STE-ANALYZE"
@@ -2031,11 +2067,49 @@ def format_compact_report(
         lbl = "OUT-OF-DICTIONARY:" if not verbose else "\nOUT-OF-DICTIONARY WORDS (keep only if valid TN [Rule 1.5] or TV [Rule 1.12]):"
         lines.append(lbl + " " + ", ".join(report["unknown_words"]))
 
+    if compact and not auto:
+        pending_parts = []
+        if st["pos_meaning_traps"]:
+            pending_parts.append(f"traps={st['pos_meaning_traps']}")
+        if st["ing_forms"]:
+            pending_parts.append(f"ing={st['ing_forms']}")
+        if st["unknown_words"]:
+            pending_parts.append(f"unknown={st['unknown_words']}")
+        if report.get("style_notes"):
+            pending_parts.append(f"style_notes={len(report['style_notes'])}")
+        if pending_parts:
+            lines.append(
+                "REVIEW ITEMS: " + " ".join(pending_parts) + " (re-run without --compact to inspect)"
+            )
+
     hard = st["structural_issues"] + st["unapproved_words"] + st["unapproved_phrases"]
     if hard == 0:
-        lines.append("RESULT: PASS" if not verbose else "\nRESULT: PASS (0 hard violations; verify POS traps and TN/TV words if listed).")
+        if auto:
+            lines.append(
+                "RESULT: PASS"
+                if not verbose
+                else "\nRESULT: PASS (0 hard violations; verify POS traps and TN/TV words if listed)."
+            )
+        else:
+            lines.append(
+                "RESULT: PASS (0 automated hard violations; human review required — "
+                "confirm meaning, POS traps, TN/TV terms, safety, and uncheckable STE rules; pass --auto to omit)."
+            )
     elif verify_mode:
-        lines.append("RESULT: FAIL" if not verbose else "\nRESULT: FAIL (fix listed violations and re-run verify).")
+        if auto:
+            lines.append(
+                "RESULT: FAIL"
+                if not verbose
+                else "\nRESULT: FAIL (fix listed violations and re-run verify)."
+            )
+        else:
+            lines.append(
+                "RESULT: FAIL (fix flagged violations, re-run verify, then perform human review; pass --auto to omit)."
+            )
+    elif not auto:
+        lines.append(
+            "REVIEW: Automated pre-check only; human review required for final STE compliance (pass --auto to omit)."
+        )
 
     return "\n".join(lines)
 
@@ -2089,9 +2163,18 @@ def cmd_analyze(args: argparse.Namespace, ste_dict: STEDictionary) -> int:
     )
     if args.json:
         payload = report if args.verbose else _compact_json_report(report)
+        payload["review_mode"] = "auto" if args.auto else "human_review"
         print(json.dumps(payload, separators=(",", ":"), ensure_ascii=False))
     else:
-        print(format_compact_report(report, verify_mode=False, verbose=args.verbose, compact=args.compact))
+        print(
+            format_compact_report(
+                report,
+                verify_mode=False,
+                verbose=args.verbose,
+                compact=args.compact,
+                auto=args.auto,
+            )
+        )
     return 0
 
 
@@ -2108,15 +2191,69 @@ def cmd_verify(args: argparse.Namespace, ste_dict: STEDictionary) -> int:
     )
     if args.json:
         payload = report if args.verbose else _compact_json_report(report)
+        payload["review_mode"] = "auto" if args.auto else "human_review"
         print(json.dumps(payload, separators=(",", ":"), ensure_ascii=False))
     else:
-        print(format_compact_report(report, verify_mode=True, verbose=args.verbose, compact=args.compact))
+        print(
+            format_compact_report(
+                report,
+                verify_mode=True,
+                verbose=args.verbose,
+                compact=args.compact,
+                auto=args.auto,
+            )
+        )
     hard_errors = (
         report["stats"]["structural_issues"]
         + report["stats"]["unapproved_words"]
         + report["stats"]["unapproved_phrases"]
     )
     return 0 if hard_errors == 0 else 1
+
+
+def cmd_init(args: argparse.Namespace) -> int:
+    """Build or inspect the local BYO-spec paredoc_dict.json."""
+    if args.status:
+        path = resolve_dict_path(args.output)
+        if not path.is_file():
+            print(missing_dict_instructions(path), file=sys.stderr)
+            return 1
+        data = json.loads(path.read_text(encoding="utf-8"))
+        print(f"BYO-spec dictionary: {path} ({path.stat().st_size / 1024:.1f} KB)")
+        print(f"Standard: {data.get('standard', 'unknown')}")
+        print(json.dumps(data.get("stats", {}), indent=2))
+        return 0
+
+    out_path = Path(args.output).expanduser() if args.output else default_dict_path()
+    try:
+        if args.from_pdf:
+            payload, unparsed, backend = build_from_pdf(
+                Path(args.from_pdf).expanduser(),
+                out_path,
+                prefer_generic=args.generic,
+                keep_md=Path(args.keep_md).expanduser() if args.keep_md else None,
+            )
+            print(f"Built BYO-spec dictionary via {backend}: {out_path} ({out_path.stat().st_size / 1024:.1f} KB)")
+        elif args.from_md:
+            payload, unparsed = build_from_markdown(Path(args.from_md).expanduser(), out_path)
+            print(f"Built BYO-spec dictionary from Markdown: {out_path} ({out_path.stat().st_size / 1024:.1f} KB)")
+        else:
+            print(
+                "Specify --from-md <file.md>, --from-pdf <file.pdf>, or --status.\n\n"
+                + missing_dict_instructions(out_path),
+                file=sys.stderr,
+            )
+            return 2
+    except (FileNotFoundError, RuntimeError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+    print(json.dumps(payload["stats"], indent=2))
+    if unparsed:
+        print(f"Unparsed rows ({len(unparsed)}):")
+        for row in unparsed[:20]:
+            print("  ", row)
+    return 0
 
 
 def _chunk_text_with_lines(text: str, max_chunk_words: int, ui_mode: bool = False) -> List[Tuple[int, int, str, int]]:
@@ -2131,14 +2268,35 @@ def _chunk_text_with_lines(text: str, max_chunk_words: int, ui_mode: bool = Fals
     def flush(st_ln: int, end_ln: int, ls: List[str]) -> None:
         blk = "\n".join(ls).strip()
         if blk:
-            wc = count_ste_words(blk)
+            prose = _strip_markdown_noise(blk, ui_mode=ui_mode)
+            wc = count_ste_words(prose)
             blocks.append((st_ln, end_ln, blk, wc))
 
+    fence_char: Optional[str] = None
+    fence_len = 0
     for i, ln in enumerate(raw_lines, 1):
+        s = ln.strip()
         if ui_mode:
-            if ln.strip():
-                blocks.append((i, i, ln.strip(), count_ste_words(ln)))
-        elif not ln.strip():
+            if s:
+                blocks.append((i, i, s, count_ste_words(_strip_markdown_noise(s, ui_mode=True))))
+            continue
+        if fence_char is not None:
+            if not cur_lines:
+                cur_start = i
+            cur_lines.append(ln)
+            if s.startswith(fence_char * fence_len) and s.strip(fence_char) == "":
+                fence_char = None
+                fence_len = 0
+            continue
+        m_fence = FENCE_OPEN_RE.match(s)
+        if m_fence:
+            fence_char = m_fence.group(1)[0]
+            fence_len = len(m_fence.group(1))
+            if not cur_lines:
+                cur_start = i
+            cur_lines.append(ln)
+            continue
+        if not s:
             flush(cur_start, i - 1, cur_lines)
             cur_lines = []
         else:
@@ -2212,6 +2370,7 @@ def cmd_chunk(args: argparse.Namespace, ste_dict: STEDictionary) -> int:
         payload = {
             "total_chunks": len(chunks),
             "max_chunk_words": max_chunk_words,
+            "review_mode": "auto" if args.auto else "human_review",
             "shared": shared,
             "chunks": [
                 {k: v for k, v in d.items() if v or k in ("chunk", "lines", "words")}
@@ -2258,6 +2417,11 @@ def cmd_chunk(args: argparse.Namespace, ste_dict: STEDictionary) -> int:
         for iss in d["issues"]:
             out.append(f"  [{iss['rule']}] {iss['loc']}: {iss['msg']}")
 
+    if not args.auto:
+        out.append(
+            "REVIEW: Automated pre-check only; human review required for final STE compliance (pass --auto to omit)."
+        )
+
     print("\n".join(out))
     return 0
 
@@ -2265,29 +2429,48 @@ def cmd_chunk(args: argparse.Namespace, ste_dict: STEDictionary) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="paredoc",
-        description="paredoc: token-efficient ASD-STE100 Issue 9 analyzer, verifier, and dictionary tool.",
+        description=(
+            "paredoc: independent, local BYO-spec ASD-STE100 Issue 9 authoring-aid analyzer, "
+            "verifier, and dictionary tool (not endorsed or certified by ASD/STEMG)."
+        ),
     )
     parser.add_argument("--version", action="version", version=f"paredoc {__version__}")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
+    pi = sub.add_parser(
+        "init",
+        help="Build or check your local BYO-spec dictionary index from an official ASD-STE100 Issue 9 copy.",
+    )
+    pi_src = pi.add_mutually_exclusive_group()
+    pi_src.add_argument("--from-md", help="Path to converted ASD-STE100 Issue 9 Markdown (reapmd or generic tables).")
+    pi_src.add_argument("--from-pdf", help="Path to official ASD-STE100 Issue 9 PDF (uses reapmd if installed, else generic fallback).")
+    pi_src.add_argument("--status", action="store_true", help="Check whether a local BYO-spec dictionary is ready.")
+    pi.add_argument("--output", help=f"Destination JSON path (default: {default_dict_path()}).")
+    pi.add_argument("--generic", action="store_true", help="Skip reapmd and use generic PDF table extraction (pdfplumber/PyMuPDF).")
+    pi.add_argument("--keep-md", help="Optional path to save intermediate Markdown when using --from-pdf.")
+    pi.set_defaults(func=cmd_init, needs_dict=False)
+
     for name, fn in [("analyze", cmd_analyze), ("verify", cmd_verify)]:
-        p = sub.add_parser(name, help=f"{name.capitalize()} English text against ASD-STE100 Issue 9.")
+        p = sub.add_parser(name, help=f"{name.capitalize()} English text against your local BYO-spec ASD-STE100 Issue 9 index.")
         p.add_argument("--text", help="Inline text to process.")
         p.add_argument("--file", help="Path to input text/markdown file (defaults to stdin).")
         p.add_argument("--mode", choices=["procedural", "descriptive"], default="procedural")
         p.add_argument("--glossary", help="Path to newline-separated approved Technical Nouns/Verbs.")
         p.add_argument("--tn", help="Comma-separated approved Technical Nouns/Verbs.")
-        p.add_argument("--examples", action="store_true", help="Include STE examples in output.")
+        p.add_argument("--dict", dest="dict_path", help="Path to local paredoc_dict.json (overrides PAREDOC_DICT and default user path).")
+        p.add_argument("--examples", action="store_true", help="Include STE examples from your local BYO-spec index.")
         p.add_argument("--json", action="store_true", help="Output compact JSON.")
         p.add_argument("--ui", action="store_true", help="UI/modal mode: treat lines independently, skip URLs/paths/extensions/fragments.")
-        p.add_argument("--compact", action="store_true", help="Hard violations only (omit traps, -ing hints, style notes, unknown words).")
+        p.add_argument("--compact", action="store_true", help="Hard violations only (with --auto, also suppresses review-item summary).")
+        p.add_argument("--auto", action="store_true", help="Automated/unattended mode: omit human-review invitation lines (default invites human review).")
         p.add_argument("--verbose", action="store_true", help="Include explanatory headers and empty JSON fields.")
-        p.set_defaults(func=fn)
+        p.set_defaults(func=fn, needs_dict=True)
 
-    pl = sub.add_parser("lookup", help="Look up words in the ASD-STE100 Issue 9 dictionary.")
+    pl = sub.add_parser("lookup", help="Look up words in your local BYO-spec ASD-STE100 Issue 9 dictionary.")
     pl.add_argument("words", nargs="+", help="Words to look up.")
-    pl.add_argument("--examples", action="store_true", help="Show STE / Non-STE examples.")
-    pl.set_defaults(func=cmd_lookup)
+    pl.add_argument("--dict", dest="dict_path", help="Path to local paredoc_dict.json.")
+    pl.add_argument("--examples", action="store_true", help="Show STE / Non-STE examples from your local index.")
+    pl.set_defaults(func=cmd_lookup, needs_dict=True)
 
     pc = sub.add_parser("chunk", help="Split a long document into token-efficient chunks with shared header + deltas.")
     pc.add_argument("--file", help="Path to input file (defaults to stdin).")
@@ -2296,12 +2479,14 @@ def build_parser() -> argparse.ArgumentParser:
     pc.add_argument("--max-words", type=int, default=350, help="Target max words per chunk.")
     pc.add_argument("--glossary", help="Path to approved Technical Nouns/Verbs file.")
     pc.add_argument("--tn", help="Comma-separated approved Technical Nouns/Verbs.")
+    pc.add_argument("--dict", dest="dict_path", help="Path to local paredoc_dict.json.")
     pc.add_argument("--examples", action="store_true", help="Include STE examples in shared header.")
     pc.add_argument("--json", action="store_true", help="Output compact JSON.")
     pc.add_argument("--ui", action="store_true", help="UI/modal mode.")
     pc.add_argument("--compact", action="store_true", help="Omit traps, -ing hints, and unknown words from shared header.")
+    pc.add_argument("--auto", action="store_true", help="Automated/unattended mode: omit human-review invitation line.")
     pc.add_argument("--verbose", action="store_true", help="Include empty JSON fields.")
-    pc.set_defaults(func=cmd_chunk)
+    pc.set_defaults(func=cmd_chunk, needs_dict=True)
 
     return parser
 
@@ -2309,7 +2494,14 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    ste_dict = STEDictionary()
+    if not getattr(args, "needs_dict", True):
+        return args.func(args)
+    try:
+        dict_path = resolve_dict_path(getattr(args, "dict_path", None))
+        ste_dict = STEDictionary(dict_path)
+    except FileNotFoundError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     return args.func(args, ste_dict)
 
 

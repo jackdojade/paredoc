@@ -124,7 +124,7 @@ jobs:
           assert notice.startswith("Required Notice:"), "NOTICE line 1 must start with Required Notice:"
 
           tracked = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
-          forbidden_patterns = ("private/", "AGENTS.md", ".agents", "CLAUDE.md", "ste_glossary", "ste100", ".pdf")
+          forbidden_patterns = ("private/", "AGENTS.md", ".agents", "CLAUDE.md", "ste_glossary", "ste100", ".pdf", "paredoc_dict.json")
           bad = [p for p in tracked if any(tok in p for tok in forbidden_patterns)]
           assert not bad, f"Forbidden tracked files: {bad}"
 
@@ -152,7 +152,7 @@ jobs:
           assert len(wheels) == 1, f"Expected 1 wheel for {version}, got {wheels}"
           assert len(sdists) == 1, f"Expected 1 sdist for {version}, got {sdists}"
 
-          forbidden = ("private/", "AGENTS.md", ".agents", "CLAUDE.md", "ste_glossary", "ste100", ".git/", ".pdf")
+          forbidden = ("private/", "AGENTS.md", ".agents", "CLAUDE.md", "ste_glossary", "ste100", ".git/", ".pdf", "paredoc_dict.json")
 
           with zipfile.ZipFile(wheels[0]) as zf:
               wnames = zf.namelist()
@@ -202,7 +202,7 @@ jobs:
           assert zip_path.is_file(), f"Missing {zip_path}"
           with zipfile.ZipFile(zip_path) as zf:
               names = zf.namelist()
-          forbidden = ("AGENTS.md", ".agents", "CLAUDE.md", "ste_glossary", "ste100", "private/", ".git/")
+          forbidden = ("AGENTS.md", ".agents", "CLAUDE.md", "ste_glossary", "ste100", "private/", ".git/", "paredoc_dict.json")
           bad = [n for n in names if any(tok in n for tok in forbidden)]
           assert not bad, f"Forbidden files in archive: {bad}"
           print(f"Archive OK: {zip_path} ({len(names)} entries)")
