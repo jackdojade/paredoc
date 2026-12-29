@@ -1,3 +1,11 @@
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jackdojade/paredoc/main/assets/logo-horizontal-transparent-light-text.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/jackdojade/paredoc/main/assets/logo-horizontal-transparent-dark-text.svg" />
+    <img alt="paredoc logo" src="https://raw.githubusercontent.com/jackdojade/paredoc/main/assets/logo-horizontal-transparent-dark-text.svg" width="248" />
+  </picture>
+</p>
+
 # paredoc
 
 > Turn dense English into crisp, ASD-STE100 Issue 9 prose — locally, in a fraction of the tokens.
